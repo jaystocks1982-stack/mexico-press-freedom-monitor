@@ -54,20 +54,29 @@ src/lib/i18n.ts              # EN/ES UI dictionary
 5. **Migrations for an existing database** (run in the SQL editor once):
 
    ```sql
-   -- article thumbnails (scraper degrades gracefully if this is missing)
-   alter table public.articles add column if not exists image_url text;
-
-   -- deactivate bot-blocked direct feeds (the scraper re-adds site-scoped
-   -- Google News replacements automatically on the next run)
-   update public.sources set active = false where url in (
-     'https://www.animalpolitico.com/feed/','https://www.proceso.com.mx/feed/',
-     'https://www.jornada.com.mx/rss/ultimas.xml','https://www.sinembargo.mx/feed/',
-     'https://www.eluniversal.com.mx/rss/notashome.xml','https://riodoce.com/feed/',
-     'https://zetatijuana.com/feed/','https://aristeguinoticias.com/feed/',
-     'https://rsf.org/en/feed','https://www.propuestacivica.org.mx/feed/');
+   -- email alerts (Resend): frequency, verified flag, unsubscribe token,
+   -- 'all' language option, and the digest watermark table
+   alter table public.alert_subscriptions add column if not exists frequency text not null default 'daily';
+   alter table public.alert_subscriptions add column if not exists verified boolean not null default true;
+   alter table public.alert_subscriptions add column if not exists unsubscribe_token text unique default gen_random_uuid()::text;
+   alter table public.alert_subscriptions drop constraint if exists alert_subscriptions_language_check;
+   alter table public.alert_subscriptions add constraint alert_subscriptions_language_check check (language in ('en','es','all'));
    ```
 
-6. In **Settings → API**, copy:
+   (the `alert_sends` table, the public one-click-unsubscribe RLS policy, and the
+   `image_url` column are created by `supabase/schema.sql`; for an existing DB also run:
+
+   ```sql
+   alter table public.articles add column if not exists image_url text;
+   ```)
+
+6. **Email alerts (Resend)**: set `RESEND_API_KEY` (and optionally
+   `RESEND_FROM_EMAIL`, defaulting to `onboarding@resend.dev` until your domain is
+   verified) in Vercel env vars. Subscribers get a bilingual confirmation email
+   with a one-click `/api/unsubscribe?token=…` link; the daily digest is sent by
+   `.github/workflows/digest.yml` at 14:00 UTC via `/api/alerts/send`.
+
+7. In **Settings → API**, copy:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - `sb_publishable_...` key → `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
    - `sb_secret_...` key (service role) → `SUPABASE_SECRET_KEY`

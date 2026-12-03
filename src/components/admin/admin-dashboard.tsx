@@ -11,6 +11,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Mail,
   X,
 } from "lucide-react";
 import { useLang } from "../providers";
@@ -123,6 +124,9 @@ function ScrapePanel({
   const [result, setResult] = useState<ScrapeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [digestBusy, setDigestBusy] = useState(false);
+  const [digestMsg, setDigestMsg] = useState<string | null>(null);
+
   const run = async () => {
     setBusy(true);
     setError(null);
@@ -142,6 +146,23 @@ function ScrapePanel({
     }
   };
 
+  const sendTestDigest = async () => {
+    setDigestBusy(true);
+    setDigestMsg(null);
+    try {
+      const res = await fetch("/api/alerts/send?test=1", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "send failed");
+      setDigestMsg(
+        `Test digest sent: ${data.sent} email(s), ${data.articles} article(s) in window.`
+      );
+    } catch (e) {
+      setDigestMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDigestBusy(false);
+    }
+  };
+
   return (
     <section className="mt-6 space-y-6">
       <div className="flex items-center gap-3">
@@ -151,7 +172,19 @@ function ScrapePanel({
         </button>
         {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
         {result && !error && <p className="text-sm text-emerald-600 dark:text-emerald-400">{dict.scrapeDone}</p>}
+        <button
+          type="button"
+          onClick={sendTestDigest}
+          disabled={digestBusy}
+          className="btn ml-auto"
+          title="Send a preview digest to your admin email"
+        >
+          <Mail size={15} /> {digestBusy ? dict.loading : "Send Test Digest Now"}
+        </button>
       </div>
+      {digestMsg && (
+        <p className="text-sm text-neutral-600 dark:text-neutral-300">{digestMsg}</p>
+      )}
 
       {result && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

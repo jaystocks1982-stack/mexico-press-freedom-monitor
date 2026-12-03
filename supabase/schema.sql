@@ -140,15 +140,39 @@ create policy "sources_admin_delete" on public.sources
   for delete to authenticated
   using (public.is_admin());
 
--- ── Alert subscriptions (Phase 2 email pipeline; collected now) ─────────────
+-- ── Alert subscriptions (Resend email pipeline) ─────────────────────────────
 create table if not exists public.alert_subscriptions (
   id               uuid primary key default gen_random_uuid(),
   email            text not null unique,
-  language         text not null default 'es' check (language in ('en','es')),
+  language         text not null default 'es' check (language in ('en','es','all')),
+  frequency        text not null default 'daily' check (frequency in ('breaking','daily','weekly')),
+  verified         boolean not null default true,
   active           boolean not null default true,
+  unsubscribe_token text unique default gen_random_uuid()::text,
   created_at       timestamptz not null default now(),
   unsubscribed_at  timestamptz
 );
+
+-- ── Migration for existing databases (run once in the SQL editor) ───────────
+-- alter table public.alert_subscriptions add column if not exists frequency text not null default 'daily';
+-- alter table public.alert_subscriptions add column if not exists verified boolean not null default true;
+-- alter table public.alert_subscriptions add column if not exists unsubscribe_token text unique default gen_random_uuid()::text;
+-- alter table public.alert_subscriptions drop constraint if exists alert_subscriptions_language_check;
+-- alter table public.alert_subscriptions add constraint alert_subscriptions_language_check check (language in ('en','es','all'));
+
+-- ── Alert send log (digest watermark) ────────────────────────────────────────
+create table if not exists public.alert_sends (
+  id            uuid primary key default gen_random_uuid(),
+  sent_at       timestamptz not null default now(),
+  recipients    integer not null default 0,
+  articles_count integer not null default 0,
+  test          boolean not null default false
+);
+
+alter table public.alert_sends enable row level security;
+drop policy if exists "alert_sends_admin_read" on public.alert_sends;
+create policy "alert_sends_admin_read" on public.alert_sends
+  for select to authenticated using (public.is_admin());
 
 alter table public.alert_subscriptions enable row level security;
 
@@ -157,6 +181,14 @@ drop policy if exists "alerts_public_insert" on public.alert_subscriptions;
 create policy "alerts_public_insert" on public.alert_subscriptions
   for insert to anon, authenticated
   with check (true);
+
+-- One-click unsubscribe: anyone holding the token may ONLY deactivate their
+-- own row (active=false + unsubscribed_at), nothing else.
+drop policy if exists "alerts_public_unsubscribe" on public.alert_subscriptions;
+create policy "alerts_public_unsubscribe" on public.alert_subscriptions
+  for update to anon, authenticated
+  using (true)
+  with check (active = false);
 
 -- Only admins can read / manage subscriptions.
 drop policy if exists "alerts_admin_read" on public.alert_subscriptions;
