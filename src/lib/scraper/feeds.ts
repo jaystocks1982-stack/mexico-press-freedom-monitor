@@ -37,12 +37,17 @@ const MEX = "Mexico OR México";
  * strict MEXICO-ONLY relevance classifier in relevance.ts.
  */
 export const BUILTIN_FEEDS: FeedTarget[] = [
-  // ── Direct feeds that work ────────────────────────────────────────────────
+  // ── Direct feeds (primary sources — clean canonical publisher URLs, no
+  //    Google News wrappers; all items still pass the strict Mexico-only
+  //    press-freedom classifier) ────────────────────────────────────────────
   { name: "Artículo 19 México", url: "https://articulo19.org/feed/", type: "watchdog", language: "es" },
-  { name: "CIMAC", url: "https://cimacnoticias.com/feed/", type: "watchdog", language: "es" },
+  { name: "CIMAC", url: "https://cimacnoticias.com.mx/feed/", type: "watchdog", language: "es" },
   { name: "Committee to Protect Journalists", url: "https://cpj.org/feed/", type: "international", language: "en" },
   { name: "Pie de Página", url: "https://piedepagina.mx/feed/", type: "national", language: "es" },
   { name: "Knight Center / LatAm Journalism Review", url: "https://latamjournalismreview.org/feed/", type: "international", language: "en", publisher: "Knight Center" },
+  { name: "Aristegui Noticias", url: "https://editorial.aristeguinoticias.com/category/mexico/feed/", type: "national", language: "es" },
+  { name: "Animal Político", url: "https://www.animalpolitico.com/feed", type: "national", language: "es" },
+  { name: "SinEmbargo", url: "https://www.sinembargo.mx/feed", type: "national", language: "es" },
 
   // ── International organizations & watchdogs (Mexico-scoped GN queries) ──
   { name: "UNHCR / ACNUR", url: googleNewsRssUrl(`(site:unhcr.org OR site:acnur.org) (${MEX}) (journalist OR periodista OR press OR prensa OR "freedom of expression" OR "libertad de expresión")`, "es"), type: "international", language: "es", aggregator: true, publisher: "UNHCR / ACNUR" },
@@ -83,16 +88,14 @@ export const BUILTIN_FEEDS: FeedTarget[] = [
  * sources table on every scrape run (see syncSources in index.ts).
  */
 export const LEGACY_BLOCKED_URLS = [
-  "https://www.animalpolitico.com/feed/",
   "https://www.proceso.com.mx/feed/",
   "https://www.jornada.com.mx/rss/ultimas.xml",
-  "https://www.sinembargo.mx/feed/",
   "https://www.eluniversal.com.mx/rss/notashome.xml",
   "https://riodoce.com/feed/",
   "https://zetatijuana.com/feed/",
-  "https://aristeguinoticias.com/feed/",
   "https://rsf.org/en/feed",
   "https://www.propuestacivica.org.mx/feed/",
+  "https://cimacnoticias.com/feed/",
 ];
 
 /**

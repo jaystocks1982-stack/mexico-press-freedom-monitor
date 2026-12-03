@@ -247,10 +247,13 @@ create policy "scrape_logs_admin_insert" on public.scrape_logs
 --     'https://rsf.org/en/feed','https://www.propuestacivica.org.mx/feed/');
 insert into public.sources (name, url, type, language, active) values
   ('Artículo 19 México', 'https://articulo19.org/feed/', 'watchdog', 'es', true),
-  ('CIMAC', 'https://cimacnoticias.com/feed/', 'watchdog', 'es', true),
+  ('CIMAC', 'https://cimacnoticias.com.mx/feed/', 'watchdog', 'es', true),
   ('Committee to Protect Journalists', 'https://cpj.org/feed/', 'international', 'en', true),
   ('Pie de Página', 'https://piedepagina.mx/feed/', 'national', 'es', true),
   ('Knight Center / LatAm Journalism Review', 'https://latamjournalismreview.org/feed/', 'international', 'en', true),
+  ('Aristegui Noticias', 'https://editorial.aristeguinoticias.com/category/mexico/feed/', 'national', 'es', true),
+  ('Animal Político', 'https://www.animalpolitico.com/feed', 'national', 'es', true),
+  ('SinEmbargo', 'https://www.sinembargo.mx/feed', 'national', 'es', true),
   ('UNHCR / ACNUR', 'https://news.google.com/rss/search?q=(site%3Aunhcr.org%20OR%20site%3Aacnur.org)%20(Mexico%20OR%20M%C3%A9xico)%20(journalist%20OR%20periodista%20OR%20press%20OR%20prensa%20OR%20%22freedom%20of%20expression%22%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'international', 'es', true),
   ('IACHR / CIDH', 'https://news.google.com/rss/search?q=(site%3Aoas.org%20OR%20%22CIDH%22%20OR%20%22IACHR%22)%20(Mexico%20OR%20M%C3%A9xico)%20(periodista%20OR%20journalist%20OR%20prensa%20OR%20press%20OR%20RELE%20OR%20%22libertad%20de%20expresi%C3%B3n%22%20OR%20%22freedom%20of%20expression%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'international', 'es', true),
   ('European Union', 'https://news.google.com/rss/search?q=(site%3Aeeas.europa.eu%20OR%20%22Uni%C3%B3n%20Europea%22%20OR%20%22European%20Union%22)%20(Mexico%20OR%20M%C3%A9xico)%20(periodista%20OR%20journalist%20OR%20prensa%20OR%20press%20OR%20%22libertad%20de%20expresi%C3%B3n%22%20OR%20%22freedom%20of%20expression%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'international', 'es', true),
