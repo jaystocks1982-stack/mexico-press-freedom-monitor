@@ -36,7 +36,7 @@ interface Candidate {
   published_at: string;
   summary: string | null;
   image_url: string | null;
-  state: string;
+  state: string | null;
   incident_type: import("../types").IncidentType;
 }
 
@@ -98,11 +98,15 @@ async function loadFeedTargets(supabase: SupabaseClient): Promise<FeedTarget[]> 
   }));
 }
 
-/** Hosts of our configured direct feeds — verifiably Mexican sources. */
+/** Hosts of our configured direct feeds that are .mx domains — verifiably
+ *  Mexican sources. International watchdogs (cpj.org, rsf.org, …) are NOT in
+ *  this set even if configured, so their items must carry an explicit Mexico
+ *  anchor in title/summary. */
 const MEXICAN_HOSTS = new Set(
   BUILTIN_FEEDS.map((f) => {
     try {
-      return new URL(f.url).hostname.replace(/^www\./, "");
+      const host = new URL(f.url).hostname.replace(/^www\./, "");
+      return host.endsWith(".mx") ? host : "";
     } catch {
       return "";
     }
@@ -171,6 +175,13 @@ async function candidateFromItem(
 
   const language: Lang = target.language;
 
+  // Never tag a non-Mexican-domain article as 'Nacional' unless a Mexico
+  // anchor was positively matched in the text (or the source is a trusted
+  // Mexican outlet). Otherwise leave state null.
+  const trusted = isMexicanSource(normalized, target);
+  let state: string | null = detectState(haystack);
+  if (state === "Nacional" && !verdict.mexicoAnchor && !trusted) state = null;
+
   return {
     candidate: {
       title: truncateWords(title, 60),
@@ -181,7 +192,7 @@ async function candidateFromItem(
       published_at: publishedAt.toISOString(),
       summary,
       image_url: item.imageUrl ?? null,
-      state: detectState(haystack),
+      state,
       incident_type: detectIncidentType(haystack),
     },
     reasons: [],

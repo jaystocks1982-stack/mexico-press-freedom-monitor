@@ -204,6 +204,50 @@ const cases: Case[] = [
     expect: false,
     note: "foreign opinion column (Venezuela)",
   },
+  // ── Must REJECT: global CPJ watchdog headlines (DRC / Iraq / Somalia) ────
+  {
+    title: "DRC: Journalist Stanis Bujakera detained in Kinshasa",
+    summary: "CPJ calls for his immediate release.",
+    expect: false,
+    note: "CPJ DRC/Kinshasa story",
+  },
+  {
+    title: "Iraq: Kurdish journalist beaten in Erbil and Sulaymaniyah",
+    summary: "CPJ condemns attacks on the press in Iraq.",
+    expect: false,
+    note: "CPJ Iraq/Erbil story",
+  },
+  {
+    title: "Somalia: reporter killed in Mogadishu bombing",
+    summary: "CPJ demands protection for journalists in Somalia.",
+    expect: false,
+    note: "CPJ Somalia/Mogadishu story",
+  },
+  // ── Must ACCEPT: CPJ Mexico stories via state/city anchors ───────────────
+  {
+    title: "CPJ alarmed by threats against journalist in Acapulco",
+    summary: "The press freedom group demands protection measures.",
+    expect: true,
+    note: "CPJ Mexico — Acapulco",
+  },
+  {
+    title: "Mexican journalist detained in Puebla; CPJ reacts",
+    summary: "Committee to Protect Journalists statement.",
+    expect: true,
+    note: "CPJ Mexico — Puebla + Mexico keyword",
+  },
+  {
+    title: "Asesinan a periodista en Oaxaca, alerta CPJ",
+    summary: "El Comité para la Protección de los Periodistas condena el crimen.",
+    expect: true,
+    note: "CPJ México (ES) — Oaxaca",
+  },
+  {
+    title: "Agresión a fotoperiodista en Culiacán, Sinaloa",
+    summary: "Organizaciones de prensa exigen justicia.",
+    expect: true,
+    note: "Mexico — Sinaloa/Culiacán (no 'México' keyword)",
+  },
 ];
 
 let pass = 0;
@@ -220,6 +264,8 @@ for (const c of cases) {
     ok ? "" : `→ got relevant=${v.relevant} reasons=${v.reasons.join(",")}`
   );
 }
+
+
 
 // ── mexicoTrusted option (Mexican .mx source / GDELT sourcecountry:MX) ─────
 {

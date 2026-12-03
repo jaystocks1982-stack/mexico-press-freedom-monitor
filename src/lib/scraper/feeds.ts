@@ -19,7 +19,8 @@ export interface FeedTarget {
 export const BUILTIN_FEEDS: FeedTarget[] = [
   // ── Press freedom, digital rights & investigative organizations ──────────
   { name: "Artículo 19 México", url: "https://articulo19.org/feed/", type: "watchdog", language: "es" },
-  { name: "Committee to Protect Journalists (CPJ)", url: "https://cpj.org/feed/", type: "international", language: "en" },
+  { name: "CPJ — México", url: "https://cpj.org/americas/mexico/feed/", type: "international", language: "en" },
+  { name: "CPJ — México (ES)", url: "https://cpj.org/es/americas-es/mexico-es/feed/", type: "international", language: "es" },
   { name: "CIMAC Noticias", url: "https://cimacnoticias.com.mx/feed/", type: "watchdog", language: "es" },
   { name: "R3D — Red en Defensa de los Derechos Digitales", url: "https://r3d.mx/feed/", type: "watchdog", language: "es" },
   { name: "A Dónde Van Los Desaparecidos", url: "https://adondevanlosdesaparecidos.org/feed", type: "watchdog", language: "es" },
@@ -64,6 +65,7 @@ export const BUILTIN_FEEDS: FeedTarget[] = [
  * in index.ts), along with any leftover news.google.com search URLs.
  */
 export const LEGACY_BLOCKED_URLS = [
+  "https://cpj.org/feed/",
   "https://www.proceso.com.mx/feed/",
   "https://www.jornada.com.mx/rss/ultimas.xml",
   "https://www.eluniversal.com.mx/rss/notashome.xml",

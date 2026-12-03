@@ -87,6 +87,13 @@ const FOREIGN_COUNTRIES = (() => {
     "nigerian", "colombian", "venezuelan", "ukrainian", "russian", "peruvian",
     "brazilian", "argentine", "guatemalan", "honduran", "salvadoran", "cuban",
     "haitian", "chilean",
+    // conflict-zone / foreign-indicator terms seen in global watchdog feeds
+    "drc", "congo", "kinshasa", "iraq", "erbil", "sulaymaniyah", "somalia",
+    "mogadishu", "myanmar", "burma", "yemen", "afghanistan", "pakistan",
+    "ethiopia", "kenya", "uganda", "south africa", "philippines", "indonesia",
+    "thailand", "cambodia", "malaysia", "nepal", "bangladesh", "sri lanka",
+    "turkey", "poland", "italy", "portugal", "netherlands", "belgium", "sweden",
+    "norway", "denmark", "finland", "australia", "japan", "korea",
   ];
   const escaped = names
     .map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
@@ -113,6 +120,8 @@ export interface RelevanceVerdict {
   relevant: boolean;
   score: number;
   reasons: string[];
+  /** true when an explicit Mexico anchor was found in title/summary (not via trust) */
+  mexicoAnchor: boolean;
 }
 
 const PROXIMITY_WINDOW = 90; // chars around a press anchor where an incident must appear
@@ -155,14 +164,17 @@ export function assessRelevance(
   let score = 0;
 
   // 1. strict Mexico anchor in title or summary (or trusted Mexican source)
-  const mexico = MEXICO_ANCHORS.test(normText) || (opts.mexicoTrusted ?? false);
+  const mexicoAnchor = MEXICO_ANCHORS.test(normText);
+  const mexico = mexicoAnchor || (opts.mexicoTrusted ?? false);
   const mexicoInTitle = MEXICO_ANCHORS.test(titleNorm);
   if (mexico) score += 2; else reasons.push("no-mexico");
 
-  // 4. foreign-anchored headline without a Mexico anchor in the headline
+  // 4. foreign-anchored headline without a Mexico anchor in the headline —
+  //    absolute rejection, even for trusted sources (a .mx outlet running a
+  //    pure DRC/Iraq/Somalia story is still out of scope).
   const foreignInTitle = FOREIGN_COUNTRIES.test(titleNorm);
   if (foreignInTitle && !mexicoInTitle) {
-    return { relevant: false, score: -1, reasons: ["foreign-anchored", ...reasons] };
+    return { relevant: false, score: -1, reasons: ["foreign-anchored", ...reasons], mexicoAnchor };
   }
 
   // 2. press anchor
@@ -185,12 +197,12 @@ export function assessRelevance(
   if (noise) {
     if (!(press && STRONG_VIOLENCE.test(text) && (proximity || watchdog))) {
       reasons.push(`noise:${noise.label}`);
-      return { relevant: false, score: -1, reasons };
+      return { relevant: false, score: -1, reasons, mexicoAnchor };
     }
   }
 
   const relevant =
     mexico && press && (proximity || watchdog || pressFreedomPhrase || policy);
   if (!relevant && reasons.length === 0) reasons.push("below-threshold");
-  return { relevant, score, reasons };
+  return { relevant, score, reasons, mexicoAnchor };
 }

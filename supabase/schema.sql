@@ -242,7 +242,8 @@ create policy "scrape_logs_admin_insert" on public.scrape_logs
 --   update public.sources set active = false where url like '%news.google.com%';
 insert into public.sources (name, url, type, language, active) values
   ('Artículo 19 México', 'https://articulo19.org/feed/', 'watchdog', 'es', true),
-  ('Committee to Protect Journalists (CPJ)', 'https://cpj.org/feed/', 'international', 'en', true),
+  ('CPJ — México', 'https://cpj.org/americas/mexico/feed/', 'international', 'en', true),
+  ('CPJ — México (ES)', 'https://cpj.org/es/americas-es/mexico-es/feed/', 'international', 'es', true),
   ('CIMAC Noticias', 'https://cimacnoticias.com.mx/feed/', 'watchdog', 'es', true),
   ('R3D — Red en Defensa de los Derechos Digitales', 'https://r3d.mx/feed/', 'watchdog', 'es', true),
   ('A Dónde Van Los Desaparecidos', 'https://adondevanlosdesaparecidos.org/feed', 'watchdog', 'es', true),
