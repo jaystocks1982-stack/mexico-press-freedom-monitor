@@ -150,12 +150,16 @@ function ScrapePanel({
     setDigestBusy(true);
     setDigestMsg(null);
     try {
-      const res = await fetch("/api/alerts/send?test=1", { method: "POST" });
+      const res = await fetch("/api/alerts/send?test=1&force=1", { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "send failed");
-      setDigestMsg(
-        `Test digest sent: ${data.sent} email(s), ${data.articles} article(s) in window.`
-      );
+      const parts = [
+        `Test digest: sent ${data.sent}/${data.recipientsMatched} recipient(s)`,
+        `${data.articles} article(s)`,
+        `from: ${data.from}`,
+      ];
+      if (data.failed?.length) parts.push(`errors: ${data.failed.join(" | ")}`);
+      setDigestMsg(parts.join(" · "));
     } catch (e) {
       setDigestMsg(e instanceof Error ? e.message : String(e));
     } finally {

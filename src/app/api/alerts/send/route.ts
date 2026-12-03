@@ -11,10 +11,14 @@ export const maxDuration = 60;
  * Daily digest / breaking-alert sender.
  * Auth: `Authorization: Bearer <CRON_SECRET>` (GitHub Actions / Vercel cron)
  * OR an active admin session (the "Send Test Digest Now" button).
- * Query `?test=1` (admin session only) sends a preview to the admin's email.
+ *
+ * Manual test mode (`?test=1` or `?force=1`, admin session required):
+ *   - always sends to the admin's own email, regardless of subscription or
+ *     verified status;
+ *   - falls back to the 5 most recent articles when the 24h window is empty.
  *
  * Window: since the last non-test digest, or the past 24h if none.
- * Skips entirely when zero new articles were published in the window.
+ * Skips (production only) when zero new articles were published in the window.
  */
 async function handle(request: NextRequest) {
   const authHeader = request.headers.get("authorization");
@@ -22,7 +26,9 @@ async function handle(request: NextRequest) {
   const bearerOk = !!cronSecret && authHeader === `Bearer ${cronSecret}`;
   const sessionEmail = await getSessionEmail();
   const adminOk = !!sessionEmail && (await isAdminSession());
-  const isTest = request.nextUrl.searchParams.get("test") === "1";
+  const isTest =
+    request.nextUrl.searchParams.get("test") === "1" ||
+    request.nextUrl.searchParams.get("force") === "1";
 
   if (!bearerOk && !adminOk) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -34,7 +40,12 @@ async function handle(request: NextRequest) {
   const resend = getResend();
   if (!resend) {
     return NextResponse.json(
-      { ok: false, error: "RESEND_API_KEY is not configured" },
+      {
+        ok: false,
+        error: "RESEND_API_KEY is not configured on the server",
+        from: FROM_EMAIL,
+        resendConfigured: false,
+      },
       { status: 500 }
     );
   }
@@ -54,6 +65,7 @@ async function handle(request: NextRequest) {
     if (lastSend) windowStart = new Date(lastSend.sent_at as string);
   }
 
+  let news: Article[] = [];
   const { data: articles, error: artErr } = await supabase
     .from("articles")
     .select("*")
@@ -65,26 +77,50 @@ async function handle(request: NextRequest) {
   if (artErr) {
     return NextResponse.json({ ok: false, error: artErr.message }, { status: 500 });
   }
-  const news = (articles ?? []) as Article[];
+  news = (articles ?? []) as Article[];
+
+  // test mode: fall back to the 5 most recent articles when the window is empty
+  if (isTest && news.length === 0) {
+    const { data: fallback } = await supabase
+      .from("articles")
+      .select("*")
+      .eq("is_hidden", false)
+      .order("published_at", { ascending: false })
+      .limit(5);
+    news = (fallback ?? []) as Article[];
+  }
 
   if (!isTest && news.length === 0) {
     return NextResponse.json({
       ok: true,
       sent: 0,
+      recipientsMatched: 0,
       articles: 0,
       windowStart: windowStart.toISOString(),
+      from: FROM_EMAIL,
       reason: "no-new-articles",
     });
   }
 
-  // recipients: language groups are en / es / both. "both" subscribers get a
-  // combined bilingual digest (all articles, EN+ES tags). Equivalent to
-  // querying .in("language", ["en","both"]) for the EN digest and
-  // .in("language", ["es","both"]) for the ES digest, with "both" receiving the
-  // combined edition instead of a single-language one.
+  // recipients: language groups — EN digest: .in("language", ["en","both"]),
+  // ES digest: .in("language", ["es","both"]); "both" gets the combined digest.
   let recipients: Array<{ email: string; language: SubLang; unsubscribe_token: string | null }>;
   if (isTest) {
-    recipients = [{ email: sessionEmail as string, language: "both", unsubscribe_token: null }];
+    // admin test: send to the admin's own email even without a subscription
+    // row or verified flag; use their stored preference if present
+    const { data: self } = await supabase
+      .from("alert_subscriptions")
+      .select("language,unsubscribe_token")
+      .eq("email", sessionEmail as string)
+      .maybeSingle();
+    const pref = (self?.language as string) ?? "both";
+    recipients = [
+      {
+        email: sessionEmail as string,
+        language: pref === "en" || pref === "es" ? pref : "both",
+        unsubscribe_token: (self?.unsubscribe_token as string | null) ?? null,
+      },
+    ];
   } else {
     const { data: subs, error: subErr } = await supabase
       .from("alert_subscriptions")
@@ -99,11 +135,12 @@ async function handle(request: NextRequest) {
 
   let sent = 0;
   const failed: string[] = [];
+  let matchedWithArticles = 0;
   for (const r of recipients) {
     const lang: SubLang = r.language === "en" ? "en" : r.language === "both" ? "both" : "es";
-    const list =
-      lang === "both" ? news : news.filter((a) => a.language === lang);
+    const list = lang === "both" ? news : news.filter((a) => a.language === lang);
     if (list.length === 0) continue;
+    matchedWithArticles++;
     const { subject, html } = digestEmail(lang, list, r.unsubscribe_token);
     try {
       const { error: sendErr } = await resend.emails.send({
@@ -136,8 +173,12 @@ async function handle(request: NextRequest) {
     test: isTest,
     sent,
     failed,
+    recipientsMatched: recipients.length,
+    recipientsWithArticles: matchedWithArticles,
     articles: news.length,
     windowStart: windowStart.toISOString(),
+    from: FROM_EMAIL,
+    resendConfigured: true,
   });
 }
 
