@@ -33,8 +33,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function main() {
   const env = loadEnv(join(root, ".env.local"));
   const base = env.NEXT_PUBLIC_SUPABASE_URL;
-  const secret = env.SUPABASE_SECRET_KEY;
-  if (!base || !secret) throw new Error("Missing Supabase env in .env.local");
+  const secret = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!base || !secret) throw new Error("Missing Supabase env in .env.local (NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SECRET_KEY)");
   const headers = { apikey: secret, Authorization: `Bearer ${secret}` };
 
   const q = new URLSearchParams({ select: "id,url", order: "published_at.desc" });
@@ -54,15 +54,33 @@ async function main() {
       const resolved = result?.status ? result.decoded_url : null;
       if (resolved && !resolved.includes("news.google.com")) {
         if (!dryRun) {
-          const up = await fetch(`${base}/rest/v1/articles?id=eq.${row.id}`, {
-            method: "PATCH",
-            headers: { ...headers, "Content-Type": "application/json", Prefer: "return=minimal" },
-            body: JSON.stringify({ url: resolved }),
-          });
-          if (!up.ok) throw new Error(`update failed: ${up.status}`);
+          // If another row already has this canonical URL, drop the wrapper
+          // row entirely (dedupe) instead of tripping the unique constraint.
+          const dupe = await fetch(
+            `${base}/rest/v1/articles?select=id&url=eq.${encodeURIComponent(resolved)}&id=neq.${row.id}&limit=1`,
+            { headers }
+          );
+          const dupeRows = dupe.ok ? await dupe.json() : [];
+          if (dupeRows.length > 0) {
+            const del = await fetch(`${base}/rest/v1/articles?id=eq.${row.id}`, {
+              method: "DELETE",
+              headers,
+            });
+            if (!del.ok) throw new Error(`delete dupe failed: ${del.status}`);
+            console.log(`dupe removed (canonical URL already exists): ${row.url.slice(0, 60)} -> ${resolved.slice(0, 90)}`);
+          } else {
+            const up = await fetch(`${base}/rest/v1/articles?id=eq.${row.id}`, {
+              method: "PATCH",
+              headers: { ...headers, "Content-Type": "application/json", Prefer: "return=minimal" },
+              body: JSON.stringify({ url: resolved }),
+            });
+            if (!up.ok) throw new Error(`update failed: ${up.status}`);
+            console.log(`ok  ${row.url.slice(0, 60)} -> ${resolved.slice(0, 90)}`);
+          }
+        } else {
+          console.log(`would resolve ${row.url.slice(0, 60)} -> ${resolved.slice(0, 90)}`);
         }
         updated++;
-        console.log(`ok  ${row.url.slice(0, 60)} -> ${resolved.slice(0, 90)}`);
       } else {
         failed.push(`${row.url.slice(0, 60)} (${result?.message ?? "no url"})`);
       }

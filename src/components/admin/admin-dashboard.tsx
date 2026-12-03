@@ -127,26 +127,6 @@ function ScrapePanel({
 
   const [digestBusy, setDigestBusy] = useState(false);
   const [digestMsg, setDigestMsg] = useState<string | null>(null);
-  const [resolveBusy, setResolveBusy] = useState(false);
-  const [resolveMsg, setResolveMsg] = useState<string | null>(null);
-
-  const resolveUrls = async () => {
-    setResolveBusy(true);
-    setResolveMsg(null);
-    try {
-      const res = await fetch("/api/admin/resolve-urls?limit=50", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "resolve failed");
-      setResolveMsg(
-        `Resolved ${data.updated}/${data.processed} Google News URLs to publisher links · ${data.remaining} wrapper URLs remaining` +
-          (data.failed?.length ? ` · errors: ${data.failed.length}` : "")
-      );
-    } catch (e) {
-      setResolveMsg(e instanceof Error ? e.message : String(e));
-    } finally {
-      setResolveBusy(false);
-    }
-  };
 
   const run = async () => {
     setBusy(true);
@@ -206,22 +186,13 @@ function ScrapePanel({
         >
           <Mail size={15} /> {digestBusy ? dict.loading : "Send Test Digest Now"}
         </button>
-        <button
-          type="button"
-          onClick={resolveUrls}
-          disabled={resolveBusy}
-          className="btn"
-          title="Decode news.google.com wrapper URLs to direct publisher links"
-        >
-          <Link2 size={15} /> {resolveBusy ? dict.loading : "Resolve Google News URLs"}
-        </button>
       </div>
       {digestMsg && (
         <p className="text-sm text-neutral-600 dark:text-neutral-300">{digestMsg}</p>
       )}
-      {resolveMsg && (
-        <p className="text-sm text-neutral-600 dark:text-neutral-300">{resolveMsg}</p>
-      )}
+      <p className="max-w-2xl rounded-md border border-amber-300/60 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
+        <Link2 size={13} className="mr-1 inline-block -translate-y-px" /> {dict.resolveNote}
+      </p>
 
       {result && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

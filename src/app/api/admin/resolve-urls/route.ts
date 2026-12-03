@@ -64,6 +64,10 @@ export async function POST(request: NextRequest) {
     updated,
     failed,
     remaining: remaining ?? 0,
+    note:
+      updated === 0
+        ? "Google News blocks decoding from cloud (Vercel) IPs. Run `npm run backfill-urls` on your own machine to resolve wrapper URLs."
+        : undefined,
   });
 }
 

@@ -98,7 +98,7 @@ async function loadFeedTargets(supabase: SupabaseClient): Promise<FeedTarget[]> 
   // DB sources replace the builtin list (they are synced from it), Google News
   // generic queries are always added separately.
   const byUrl = new Map(BUILTIN_FEEDS.map((f) => [f.url, f]));
-  return data.map((s) => {
+  const targets = data.map((s) => {
     const builtin = byUrl.get(s.url);
     return {
       name: s.name,
@@ -109,6 +109,12 @@ async function loadFeedTargets(supabase: SupabaseClient): Promise<FeedTarget[]> 
       publisher: builtin?.publisher,
     };
   });
+  // Direct publisher/press-freedom RSS feeds first: they yield canonical URLs
+  // with zero Google News wrappers, so they get the earliest (and, under the
+  // 45s soft budget, the guaranteed) fetch batches. Google News site-scoped
+  // queries run as fallback afterwards.
+  targets.sort((a, b) => Number(a.aggregator) - Number(b.aggregator));
+  return targets;
 }
 
 async function candidateFromItem(
