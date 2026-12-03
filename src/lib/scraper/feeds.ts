@@ -5,6 +5,8 @@ export interface FeedTarget {
   url: string;
   type: SourceType;
   language: Lang;
+  /** true when the source is verifiably Mexico-scoped (e.g. GDELT sourcecountry:MX) */
+  mexicoScoped?: boolean;
 }
 
 /**

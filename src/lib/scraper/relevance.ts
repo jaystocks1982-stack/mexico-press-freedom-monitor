@@ -30,7 +30,7 @@ const PRESS_ANCHORS =
   /periodista(s)?|periodismo|reportero(a?s)?|comunicador(a|es|as)|fotoperiodista(s)?|fotógraf(o|a) de prensa|corresponsal(es)?|camarógraf(o|a)|columnista(s)?|articulista(s)?|cartonista(s)?|editorialista|medio(s)? de comunicación|medio(s)? digital(es)?|sitio(s)? de noticias|portal(es)? de noticias|prensa|noticiero(s)?|estación de radio|canal de televisión|libertad de (prensa|expresión)|press freedom|freedom of (the )?press|journalist(s)?|journalism|reporter(s)?|news outlet(s)?|media outlet(s)?|the press|correspondent(s)?|cameraman|photojournalist(s)?|newsroom(s)?|columnist(s)?|opinion column/i;
 
 const INCIDENT_ANCHORS =
-  /ataque(s)?|agredi|agresión|amenaz|asesin|asesinat|mataron|homicidio|desaparici|secuestr|herido|balead|tirote|golpiz|hostig|acoso|demanda|denuncia|querella|citatorio|orden de aprehensi|allanamiento|cateo|expuls|desplazad|censura|censurad|autocensura|self-censorship|guardar silencio|silenciad|bloque(o|aron)|espionaje|pegasus|vigilancia|spyware|surveillance|dado de baja|attacked|assaulted|threaten|killed|murdered|slain|kidnapped|abducted|disappeared|beaten|shot|stabbed|raided|censored|blocked|sued|prosecut|harass|silenced/i;
+  /atac|agred|agresión|amenaz|asesin|mataron|homicidio|desaparici|secuestr|herido|balead|tirote|golpiz|hostig|acoso|demanda|denuncia|querella|citatorio|orden de aprehensi|allanamiento|cateo|expuls|desplazad|censura|autocensura|self-censorship|guardar silencio|silenciad|bloque|espionaje|pegasus|vigilancia|spyware|surveillance|dado de baja|attacked|assaulted|threaten|killed|murdered|slain|kidnapped|abducted|disappeared|beaten|shot|stabbed|raided|censored|blocked|sued|prosecut|harass|silenced/i;
 
 const WATCHDOG_ANCHORS =
   /art[íi]culo ?19|article ?19|cpj|committee to protect journalists|rsf|reporteros sin fronteras|reporters without borders|propuesta c[íi]vica|cimac|mecanismo de protecci|protección a periodistas|ifj|international federation of journalists/i;
@@ -107,7 +107,7 @@ const NOISE_PATTERNS: Array<{ re: RegExp; label: string }> = [
 ];
 
 const STRONG_VIOLENCE =
-  /asesin|asesinat|mataron|homicidio|killed|murdered|slain|shot dead|beheaded|agredi|atacaron|secuestr|desapareci|attacked|assaulted|kidnapped|abducted|disappeared/i;
+  /asesin|mataron|homicidio|killed|murdered|slain|shot dead|beheaded|agred|atac|secuestr|desaparici|attacked|assaulted|kidnapped|abducted|disappeared/i;
 
 export interface RelevanceVerdict {
   relevant: boolean;
@@ -136,17 +136,26 @@ function anchorProximity(text: string): boolean {
 
 /**
  * Assess an article using ONLY its title and main summary.
- * The URL is deliberately not consulted.
+ * The URL is deliberately not consulted for the Mexico/press anchors, but the
+ * caller may pass `mexicoTrusted` when the item verifiably originates from a
+ * Mexican source (a .mx / configured-outlet domain, or a GDELT
+ * `sourcecountry:MX` query): then the Mexico geographic check is satisfied
+ * automatically, so local stories naming only a municipality/state pass.
+ * The foreign-anchored-headline rejection stays absolute either way.
  */
-export function assessRelevance(title: string, summary: string): RelevanceVerdict {
+export function assessRelevance(
+  title: string,
+  summary: string,
+  opts: { mexicoTrusted?: boolean } = {}
+): RelevanceVerdict {
   const titleNorm = stripAccents(title).toLowerCase();
   const text = `${title} ${summary ?? ""}`;
   const normText = stripAccents(text).toLowerCase();
   const reasons: string[] = [];
   let score = 0;
 
-  // 1. strict Mexico anchor in title or summary
-  const mexico = MEXICO_ANCHORS.test(normText);
+  // 1. strict Mexico anchor in title or summary (or trusted Mexican source)
+  const mexico = MEXICO_ANCHORS.test(normText) || (opts.mexicoTrusted ?? false);
   const mexicoInTitle = MEXICO_ANCHORS.test(titleNorm);
   if (mexico) score += 2; else reasons.push("no-mexico");
 

@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Article, Lang, ScrapeResult, SourceType } from "../types";
 import { BUILTIN_FEEDS, LEGACY_BLOCKED_URLS, type FeedTarget } from "./feeds";
 import { mapPool, parseFeed, publisherFromUrl, type RawFeedItem } from "./fetch";
-import { enrichGdeltSummaries, fetchGdeltArticles } from "../gdelt";
+import { fetchGdeltArticles } from "../gdelt";
 import { fetchBingNews } from "../bingNews";
 import {
   normalizeTitle,
@@ -98,46 +98,93 @@ async function loadFeedTargets(supabase: SupabaseClient): Promise<FeedTarget[]> 
   }));
 }
 
+/** Hosts of our configured direct feeds — verifiably Mexican sources. */
+const MEXICAN_HOSTS = new Set(
+  BUILTIN_FEEDS.map((f) => {
+    try {
+      return new URL(f.url).hostname.replace(/^www\./, "");
+    } catch {
+      return "";
+    }
+  }).filter(Boolean)
+);
+
+/** Is this URL verifiably from a Mexican source (.mx or a configured outlet)? */
+function isMexicanSource(url: string, target: FeedTarget): boolean {
+  if (target.mexicoScoped) return true;
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    return host.endsWith(".mx") || MEXICAN_HOSTS.has(host);
+  } catch {
+    return false;
+  }
+}
+
+/** Map classifier reason strings to diagnostic buckets. */
+function rejectBucket(reasons: string[]): string {
+  for (const r of reasons) {
+    if (r === "foreign-anchored") return "foreign";
+    if (r === "no-mexico") return "mexico";
+    if (r === "no-press-anchor") return "press";
+    if (r === "no-signal") return "signal";
+    if (r.startsWith("noise:")) return "noise";
+  }
+  return "other";
+}
+
+function bumpRejected(entry: ScrapeResult["perSource"][number], reasons: string[]) {
+  const bucket = rejectBucket(reasons);
+  entry.rejected = entry.rejected ?? {};
+  entry.rejected[bucket] = (entry.rejected[bucket] ?? 0) + 1;
+}
+
 async function candidateFromItem(
   item: RawFeedItem,
   target: FeedTarget
-): Promise<Candidate | null> {
+): Promise<{ candidate: Candidate | null; reasons: string[] }> {
   const url = item.link;
   // Direct feeds: the configured outlet name is the attribution.
   const sourceName = target.name;
 
   const normalized = normalizeUrl(url);
-  if (!normalized) return null;
+  if (!normalized) return { candidate: null, reasons: ["invalid"] };
 
   const title = item.title;
   const rawSummary = stripHtml(item.contentSnippet ?? item.content ?? "");
   const summary = rawSummary ? truncateWords(rawSummary, 60) : null;
   const haystack = `${title} ${rawSummary} ${normalized}`;
 
-  // Strict classifier: title + summary only, never the URL.
-  const verdict = assessRelevance(title, rawSummary);
-  if (!verdict.relevant) return null;
+  // Strict classifier: title + summary only, never the URL — except that a
+  // verifiably Mexican source (.mx / configured outlet / GDELT sourcecountry:MX)
+  // auto-satisfies the Mexico geographic anchor.
+  const verdict = assessRelevance(title, rawSummary, {
+    mexicoTrusted: isMexicanSource(normalized, target),
+  });
+  if (!verdict.relevant) return { candidate: null, reasons: verdict.reasons };
 
   const published = item.isoDate ?? item.pubDate;
-  if (!published) return null;
+  if (!published) return { candidate: null, reasons: ["invalid"] };
   const publishedAt = new Date(published);
-  if (Number.isNaN(publishedAt.getTime())) return null;
+  if (Number.isNaN(publishedAt.getTime())) return { candidate: null, reasons: ["invalid"] };
   const ageDays = (Date.now() - publishedAt.getTime()) / 86400000;
-  if (ageDays > MAX_AGE_DAYS) return null;
+  if (ageDays > MAX_AGE_DAYS) return { candidate: null, reasons: ["invalid"] };
 
   const language: Lang = target.language;
 
   return {
-    title: truncateWords(title, 60),
-    url: normalized,
-    source_name: sourceName,
-    source_type: target.type,
-    language,
-    published_at: publishedAt.toISOString(),
-    summary,
-    image_url: item.imageUrl ?? null,
-    state: detectState(haystack),
-    incident_type: detectIncidentType(haystack),
+    candidate: {
+      title: truncateWords(title, 60),
+      url: normalized,
+      source_name: sourceName,
+      source_type: target.type,
+      language,
+      published_at: publishedAt.toISOString(),
+      summary,
+      image_url: item.imageUrl ?? null,
+      state: detectState(haystack),
+      incident_type: detectIncidentType(haystack),
+    },
+    reasons: [],
   };
 }
 
@@ -176,15 +223,17 @@ export async function runScrape(
       fetched += feed.items.length;
       for (const item of feed.items) {
         try {
-          const c = await candidateFromItem(item, target);
+          const { candidate: c, reasons } = await candidateFromItem(item, target);
           if (c) {
             candidates.push(c);
             entry.accepted += 1;
           } else {
             filtered += 1;
+            bumpRejected(entry, reasons);
           }
         } catch {
           filtered += 1;
+          bumpRejected(entry, ["error"]);
         }
       }
       // update last_scraped_at for DB-backed sources
@@ -235,12 +284,11 @@ export async function runScrape(
       const gdeltArticles = await fetchGdeltArticles({ deadlineMs: discoveryDeadline });
       gdeltEntry.fetched = gdeltArticles.length;
       fetched += gdeltArticles.length;
-      // GDELT carries no snippets: enrich the most recent items with the
-      // publisher's meta description (4s timeout, pooled, deadline-guarded).
-      await enrichGdeltSummaries(gdeltArticles.slice(0, 40), { deadlineMs: discoveryDeadline });
+      // No per-article page fetches during the scrape (serverless timeout):
+      // GDELT items are classified on title alone and saved immediately.
       await mapPool(gdeltArticles, 8, async (a) => {
         try {
-          const c = await candidateFromItem(
+          const { candidate: c, reasons } = await candidateFromItem(
             {
               title: a.title,
               link: a.url,
@@ -252,6 +300,7 @@ export async function runScrape(
               url: "",
               type: sourceTypeFor(a.url),
               language: a.language,
+              mexicoScoped: a.mexicoScoped,
             }
           );
           if (c) {
@@ -259,13 +308,16 @@ export async function runScrape(
             gdeltEntry.accepted += 1;
           } else {
             filtered += 1;
+            bumpRejected(gdeltEntry, reasons);
           }
         } catch {
           filtered += 1;
+          bumpRejected(gdeltEntry, ["error"]);
         }
       });
-    } catch {
-      /* discovery is optional */
+    } catch (e) {
+      gdeltEntry.error = e instanceof Error ? e.message : String(e);
+      errors.push(`GDELT: ${gdeltEntry.error}`);
     }
 
     try {
@@ -274,7 +326,7 @@ export async function runScrape(
       fetched += bingItems.length;
       for (const { item, language } of bingItems) {
         try {
-          const c = await candidateFromItem(item, {
+          const { candidate: c, reasons } = await candidateFromItem(item, {
             name: publisherFromUrl(item.link) ?? "Bing News",
             url: "",
             type: sourceTypeFor(item.link),
@@ -285,13 +337,16 @@ export async function runScrape(
             bingEntry.accepted += 1;
           } else {
             filtered += 1;
+            bumpRejected(bingEntry, reasons);
           }
         } catch {
           filtered += 1;
+          bumpRejected(bingEntry, ["error"]);
         }
       }
-    } catch {
-      /* discovery is optional */
+    } catch (e) {
+      bingEntry.error = e instanceof Error ? e.message : String(e);
+      errors.push(`Bing News: ${bingEntry.error}`);
     }
   }
 

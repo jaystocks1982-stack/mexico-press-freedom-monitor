@@ -221,6 +221,34 @@ for (const c of cases) {
   );
 }
 
+// ── mexicoTrusted option (Mexican .mx source / GDELT sourcecountry:MX) ─────
+{
+  // Local story with no geographic term at all — only a trusted Mexican
+  // source can satisfy the Mexico anchor.
+  const local = assessRelevance(
+    "Agreden a reportera que cubría una protesta",
+    "La comunicadora resultó con lesiones leves.",
+    { mexicoTrusted: true }
+  );
+  console.log(local.relevant ? "PASS" : "FAIL", "[accept] trusted .mx local story (no geo term)");
+  if (local.relevant) pass++;
+  else fail++;
+  // Same headline from an untrusted source must still be rejected (no Mexico anchor).
+  const untrusted = assessRelevance("Agreden a reportera que cubría una protesta", "La comunicadora resultó con lesiones leves.");
+  console.log(!untrusted.relevant ? "PASS" : "FAIL", "[reject] same headline without trusted source");
+  if (!untrusted.relevant) pass++;
+  else fail++;
+  // Foreign-anchored headline is rejected even from a trusted Mexican source.
+  const foreign = assessRelevance(
+    "Asesinan a periodista en Lagos, Nigeria",
+    "CPJ condena el ataque.",
+    { mexicoTrusted: true }
+  );
+  console.log(!foreign.relevant ? "PASS" : "FAIL", "[reject] foreign headline even when mexicoTrusted");
+  if (!foreign.relevant) pass++;
+  else fail++;
+}
+
 // tag sanity on a known Mexico story
 const t = "Asesinan a fotoperiodista en Chilpancingo, Guerrero";
 console.log("state:", detectState(t), "incident:", detectIncidentType(t));

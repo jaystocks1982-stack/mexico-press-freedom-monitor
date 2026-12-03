@@ -1,6 +1,5 @@
 import type { Lang } from "./types";
-import { mapPool } from "./scraper/fetch";
-import { normalizeUrl, stripHtml } from "./scraper/normalize";
+import { normalizeUrl } from "./scraper/normalize";
 
 /**
  * GDELT DOC 2.0 API discovery — wide-net coverage of Mexican national/regional
@@ -9,35 +8,42 @@ import { normalizeUrl, stripHtml } from "./scraper/normalize";
  *
  * Pacing: GDELT allows 1 request per 5 seconds between queries, so queries run
  * sequentially with a 5s delay and an absolute deadline guard.
+ *
+ * GDELT carries no article snippets and we deliberately do NOT fetch publisher
+ * pages during a scrape (serverless timeout) — items are classified on their
+ * title (+ empty summary) and saved immediately with the canonical URL.
  */
 
 const GDELT_ENDPOINT = "https://api.gdeltproject.org/api/v2/doc/doc";
 const PER_QUERY_TIMEOUT_MS = 8000;
 const PACING_MS = 5000; // GDELT 1-req-per-5s rule
-const MAX_RECORDS = 100;
-const TIMESPAN = "14d";
+const MAX_RECORDS = 75;
+const TIMESPAN = "30d";
 
 export interface GdeltQuery {
   q: string;
   language: Lang;
+  /** true when the query itself scopes to Mexico (sourcecountry:MX) */
+  mexicoScoped: boolean;
 }
 
+// Keep queries ASCII-safe and simply quoted: GDELT rejects unquoted accented
+// UTF-8 and answers plain-text errors with HTTP 200 (handled in fetch below).
 export const GDELT_QUERIES: GdeltQuery[] = [
   {
-    q: '("periodista" OR "periodistas" OR "libertad de prensa" OR "libertad de expresion") sourcecountry:MX',
+    q: '(periodista OR periodistas OR "libertad de prensa" OR "libertad de expresion") Mexico',
     language: "es",
+    mexicoScoped: false,
   },
   {
-    q: '("agresion a periodista" OR "asesinan a periodista" OR "amenazan a periodista" OR "desaparece periodista" OR "acoso judicial") Mexico',
-    language: "es",
-  },
-  {
-    q: '("columna" OR "columnista" OR "editorial") ("periodismo" OR "prensa" OR "censura") sourcecountry:MX',
-    language: "es",
-  },
-  {
-    q: '("journalist" OR "press freedom" OR "media freedom" OR "censorship") "Mexico"',
+    q: '(journalist OR "press freedom" OR "media freedom" OR censorship) Mexico',
     language: "en",
+    mexicoScoped: false,
+  },
+  {
+    q: '("periodista" OR "periodistas" OR "prensa" OR "censura" OR "acoso judicial") sourcecountry:MX',
+    language: "es",
+    mexicoScoped: true,
   },
 ];
 
@@ -48,6 +54,7 @@ export interface GdeltArticle {
   language: Lang;
   seendate: string;
   summary: string | null;
+  mexicoScoped: boolean;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -82,9 +89,7 @@ export function gdeltRequestUrl(q: string): string {
 
 /**
  * Fetch GDELT artlist results for all queries. Stops early when `deadlineMs`
- * (epoch ms) passes. GDELT carries no snippets, so summaries are enriched
- * afterwards via meta description (4s timeout, small pool) for items that
- * already pass a title-only relevance pre-check — done by the caller.
+ * (epoch ms) passes. Items keep `summary: null` — no per-article page fetches.
  */
 export async function fetchGdeltArticles(opts: {
   deadlineMs: number;
@@ -105,9 +110,18 @@ export async function fetchGdeltArticles(opts: {
       });
       clearTimeout(timer);
       if (!res.ok) continue;
-      const data = (await res.json()) as {
-        articles?: Array<Record<string, unknown>>;
-      };
+      // GDELT sometimes answers HTTP 200 with a plain-text error instead of
+      // JSON — never crash on that; log the snippet and move on.
+      const text = await res.text();
+      let data: { articles?: Array<Record<string, unknown>> };
+      try {
+        data = JSON.parse(text);
+      } catch {
+        console.warn(
+          `GDELT non-JSON response for query "${query.q.slice(0, 60)}…": ${text.slice(0, 120)}`
+        );
+        continue;
+      }
       for (const a of data.articles ?? []) {
         const url = normalizeUrl(String(a.url ?? ""));
         const title = String(a.title ?? "").trim();
@@ -121,6 +135,7 @@ export async function fetchGdeltArticles(opts: {
           language: gdeltLangToLang(a.language, query.language),
           seendate: gdeltDateToIso(String(a.seendate ?? "")) ?? "",
           summary: null,
+          mexicoScoped: query.mexicoScoped,
         });
       }
     } catch {
@@ -130,40 +145,4 @@ export async function fetchGdeltArticles(opts: {
     if (Date.now() + PACING_MS < opts.deadlineMs) await sleep(PACING_MS);
   }
   return out;
-}
-
-/**
- * Enrich GDELT items (which have no snippets) with the publisher's
- * meta description / og:description. 4s timeout per page, concurrency 6,
- * deadline-guarded; falls back to null (headline-only classification).
- */
-export async function enrichGdeltSummaries(
-  articles: GdeltArticle[],
-  opts: { deadlineMs: number }
-): Promise<void> {
-  await mapPool(articles, 6, async (a) => {
-    if (Date.now() > opts.deadlineMs) return;
-    try {
-      const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), 4000);
-      const res = await fetch(a.url, {
-        signal: ac.signal,
-        headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; MexicoPressFreedomMonitor/1.0)",
-          Accept: "text/html",
-        },
-      });
-      clearTimeout(timer);
-      if (!res.ok) return;
-      const html = await res.text();
-      const pick = (re: RegExp) => html.match(re)?.[1]?.trim() ?? null;
-      const desc =
-        pick(/<meta[^>]+(?:name|property)="(?:description|og:description|twitter:description)"[^>]+content="([^"]*)"/i) ??
-        pick(/<meta[^>]+content="([^"]*)"[^>]+(?:name|property)="(?:description|og:description|twitter:description)"/i);
-      const clean = desc ? stripHtml(desc) : null;
-      if (clean && clean.length > 30) a.summary = clean.slice(0, 400);
-    } catch {
-      /* keep null summary */
-    }
-  });
 }

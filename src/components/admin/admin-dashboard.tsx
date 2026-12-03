@@ -217,6 +217,7 @@ function ScrapePanel({
                 <th className="py-1 pr-3">Source</th>
                 <th className="py-1 pr-3">{dict.fetched}</th>
                 <th className="py-1 pr-3">{dict.added}</th>
+                <th className="py-1 pr-3">{dict.rejected}</th>
                 <th className="py-1">{dict.errors}</th>
               </tr>
             </thead>
@@ -226,6 +227,11 @@ function ScrapePanel({
                   <td className="max-w-[16rem] truncate py-1 pr-3" title={s.name}>{s.name}</td>
                   <td className="py-1 pr-3">{s.fetched}</td>
                   <td className="py-1 pr-3">{s.accepted}</td>
+                  <td className="py-1 pr-3 text-neutral-500" title={s.rejected ? Object.entries(s.rejected).map(([k, v]) => `${k}:${v}`).join(", ") : ""}>
+                    {s.rejected
+                      ? Object.entries(s.rejected).map(([k, v]) => `${k}:${v}`).join(" ")
+                      : ""}
+                  </td>
                   <td className="py-1 text-red-600 dark:text-red-400">{s.error ?? ""}</td>
                 </tr>
               ))}

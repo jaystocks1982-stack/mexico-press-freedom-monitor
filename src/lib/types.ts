@@ -76,5 +76,7 @@ export interface ScrapeResult {
     fetched: number;
     accepted: number;
     error?: string;
+    /** rejection breakdown by classifier reason: mexico / press / signal / foreign / noise / invalid */
+    rejected?: Record<string, number>;
   }>;
 }

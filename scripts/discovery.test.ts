@@ -43,14 +43,14 @@ check("garbage link is rejected", extractBingCanonical("not a url") === null);
 
 // GDELT request URL shape
 check(
-  "gdelt url has mode=artlist&format=json&timespan=14d&maxrecords=100",
+  "gdelt url has mode=artlist&format=json&timespan=30d&maxrecords=75",
   (() => {
     const u = new URL(gdeltRequestUrl(GDELT_QUERIES[0].q));
     return (
       u.searchParams.get("mode") === "artlist" &&
       u.searchParams.get("format") === "json" &&
-      u.searchParams.get("timespan") === "14d" &&
-      u.searchParams.get("maxrecords") === "100" &&
+      u.searchParams.get("timespan") === "30d" &&
+      u.searchParams.get("maxrecords") === "75" &&
       u.searchParams.get("query") === GDELT_QUERIES[0].q
     );
   })()
