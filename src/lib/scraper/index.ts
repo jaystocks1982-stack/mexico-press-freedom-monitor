@@ -1,7 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Article, Lang, ScrapeResult, SourceType } from "../types";
 import { BUILTIN_FEEDS, LEGACY_BLOCKED_URLS, type FeedTarget } from "./feeds";
-import { parseFeed, type RawFeedItem } from "./fetch";
+import { mapPool, parseFeed, publisherFromUrl, type RawFeedItem } from "./fetch";
+import { enrichGdeltSummaries, fetchGdeltArticles } from "../gdelt";
+import { fetchBingNews } from "../bingNews";
 import {
   normalizeTitle,
   normalizeUrl,
@@ -207,6 +209,90 @@ export async function runScrape(
     await Promise.allSettled(
       targets.slice(i, i + BATCH_SIZE).map((t) => processTarget(t))
     );
+  }
+
+  // ── GDELT DOC 2.0 + Bing News discovery ──────────────────────────────────
+  // Wide-net discovery across all Mexican national/regional outlets and
+  // columns. Both return DIRECT canonical publisher URLs (GDELT natively,
+  // Bing via the url= param) — zero redirect wrappers. Runs inside the same
+  // soft time budget; every item still passes the strict Mexico-only +
+  // press-freedom classifier and the same URL/title dedup below.
+  if (Date.now() - t0 < TIME_BUDGET_MS - 5000) {
+    const discoveryDeadline = t0 + TIME_BUDGET_MS;
+    const gdeltEntry: ScrapeResult["perSource"][number] = { name: "GDELT DOC 2.0", fetched: 0, accepted: 0 };
+    const bingEntry: ScrapeResult["perSource"][number] = { name: "Bing News", fetched: 0, accepted: 0 };
+    perSource.push(gdeltEntry, bingEntry);
+
+    const sourceTypeFor = (url: string): SourceType => {
+      try {
+        return new URL(url).hostname.endsWith(".mx") ? "national" : "international";
+      } catch {
+        return "international";
+      }
+    };
+
+    try {
+      const gdeltArticles = await fetchGdeltArticles({ deadlineMs: discoveryDeadline });
+      gdeltEntry.fetched = gdeltArticles.length;
+      fetched += gdeltArticles.length;
+      // GDELT carries no snippets: enrich the most recent items with the
+      // publisher's meta description (4s timeout, pooled, deadline-guarded).
+      await enrichGdeltSummaries(gdeltArticles.slice(0, 40), { deadlineMs: discoveryDeadline });
+      await mapPool(gdeltArticles, 8, async (a) => {
+        try {
+          const c = await candidateFromItem(
+            {
+              title: a.title,
+              link: a.url,
+              isoDate: a.seendate || undefined,
+              contentSnippet: a.summary ?? undefined,
+            },
+            {
+              name: publisherFromUrl(a.url) ?? a.domain ?? "GDELT",
+              url: "",
+              type: sourceTypeFor(a.url),
+              language: a.language,
+            }
+          );
+          if (c) {
+            candidates.push(c);
+            gdeltEntry.accepted += 1;
+          } else {
+            filtered += 1;
+          }
+        } catch {
+          filtered += 1;
+        }
+      });
+    } catch {
+      /* discovery is optional */
+    }
+
+    try {
+      const bingItems = await fetchBingNews({ deadlineMs: discoveryDeadline });
+      bingEntry.fetched = bingItems.length;
+      fetched += bingItems.length;
+      for (const { item, language } of bingItems) {
+        try {
+          const c = await candidateFromItem(item, {
+            name: publisherFromUrl(item.link) ?? "Bing News",
+            url: "",
+            type: sourceTypeFor(item.link),
+            language,
+          });
+          if (c) {
+            candidates.push(c);
+            bingEntry.accepted += 1;
+          } else {
+            filtered += 1;
+          }
+        } catch {
+          filtered += 1;
+        }
+      }
+    } catch {
+      /* discovery is optional */
+    }
   }
 
   // Dedupe within the batch by normalized URL (first wins).

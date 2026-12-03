@@ -148,3 +148,88 @@ export async function parseFeed(url: string, timeoutMs = 12000): Promise<ParsedF
   return { feedTitle: feed.title ?? undefined, items };
 }
 
+/** Known publisher labels by domain (used for GDELT/Bing attribution). */
+const PUBLISHER_BY_DOMAIN: Record<string, string> = {
+  "eluniversal.com.mx": "El Universal",
+  "animalpolitico.com": "Animal Político",
+  "grupoanimal.mx": "Animal Político",
+  "proceso.com.mx": "Proceso",
+  "jornada.com.mx": "La Jornada",
+  "sinembargo.mx": "SinEmbargo",
+  "aristeguinoticias.com": "Aristegui Noticias",
+  "lasillarota.com": "La Silla Rota",
+  "elfinanciero.com.mx": "El Financiero",
+  "eleconomista.com.mx": "El Economista",
+  "excelsior.com.mx": "Excélsior",
+  "milenio.com": "Milenio",
+  "24-horas.mx": "24 Horas",
+  "sdpnoticias.com": "SDP Noticias",
+  "nmas.com.mx": "N+",
+  "riodoce.mx": "RíoDoce",
+  "zetatijuana.com": "Zeta Tijuana",
+  "piedepagina.mx": "Pie de Página",
+  "quintoelab.org": "Quinto Elemento Lab",
+  "zonadocs.mx": "ZonaDocs",
+  "contralinea.com.mx": "Contralínea",
+  "r3d.mx": "R3D",
+  "informador.mx": "El Informador",
+  "debate.com.mx": "Debate",
+  "vanguardia.com.mx": "Vanguardia",
+  "elsiglodetorreon.com.mx": "El Siglo de Torreón",
+  "yucatan.com.mx": "Diario de Yucatán",
+  "diario.mx": "Diario de Juárez",
+  "diariodexalapa.com": "Diario de Xalapa",
+  "elimparcial.com": "El Imparcial",
+  "cpj.org": "CPJ",
+  "rsf.org": "RSF",
+  "oas.org": "IACHR / CIDH",
+  "unhcr.org": "UNHCR / ACNUR",
+  "acnur.org": "UNHCR / ACNUR",
+  "eeas.europa.eu": "European Union",
+  "sipiapa.org": "SIP / IAPA",
+  "articulo19.org": "Artículo 19 México",
+  "cimacnoticias.com.mx": "CIMAC",
+  "propuestacivica.org.mx": "Propuesta Cívica",
+  "latamjournalismreview.org": "Knight Center",
+  "nytimes.com": "New York Times",
+  "latimes.com": "Los Angeles Times",
+  "washingtonpost.com": "The Washington Post",
+  "apnews.com": "Associated Press",
+  "theguardian.com": "The Guardian",
+  "mexiconewsdaily.com": "Mexico News Daily",
+};
+
+/** Derive a clean publisher name from a canonical URL. */
+export function publisherFromUrl(url: string): string | null {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    if (PUBLISHER_BY_DOMAIN[host]) return PUBLISHER_BY_DOMAIN[host];
+    for (const [domain, name] of Object.entries(PUBLISHER_BY_DOMAIN)) {
+      if (host.endsWith("." + domain)) return name;
+    }
+    const parts = host.split(".");
+    const base = parts.length > 2 ? parts[parts.length - 3] : parts[0];
+    if (!base || base.length < 3) return null;
+    return base.charAt(0).toUpperCase() + base.slice(1);
+  } catch {
+    return null;
+  }
+}
+
+/** Run async tasks with a concurrency limit. */
+export async function mapPool<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let i = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (i < items.length) {
+      const idx = i++;
+      results[idx] = await fn(items[idx]);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
