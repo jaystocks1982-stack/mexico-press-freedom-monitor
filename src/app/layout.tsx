@@ -1,19 +1,21 @@
 import type { Metadata } from "next";
-import { Inter, Newsreader } from "next/font/google";
+// Self-hosted fonts (Fontsource) — no build-time fetch from Google Fonts,
+// which was failing Vercel's production builds.
+import "@fontsource/inter/400.css";
+import "@fontsource/inter/500.css";
+import "@fontsource/inter/600.css";
+import "@fontsource/inter/700.css";
+import "@fontsource/newsreader/400.css";
+import "@fontsource/newsreader/400-italic.css";
+import "@fontsource/newsreader/500.css";
+import "@fontsource/newsreader/500-italic.css";
+import "@fontsource/newsreader/600.css";
+import "@fontsource/newsreader/700.css";
 import "./globals.css";
 import { LangProvider } from "@/components/providers";
 import { AboutProvider } from "@/components/about";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
-
-const sans = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
-const serif = Newsreader({
-  subsets: ["latin"],
-  variable: "--font-serif",
-  weight: ["400", "500", "600", "700"],
-  style: ["normal", "italic"],
-  display: "swap",
-});
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.mexicopressmonitor.org";
 
@@ -53,7 +55,7 @@ const themeInit = `(function(){try{var t=localStorage.getItem('theme');if(t==='d
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" suppressHydrationWarning className={`${sans.variable} ${serif.variable}`}>
+    <html lang="es" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
