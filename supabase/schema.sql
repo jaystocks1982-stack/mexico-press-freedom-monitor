@@ -264,6 +264,7 @@ insert into public.sources (name, url, type, language, active) values
   ('24 Horas', 'https://www.24-horas.mx/feed/', 'national', 'es', true),
   ('El Universal', 'https://www.eluniversal.com.mx/arc/outboundfeeds/rss/', 'national', 'es', true),
   ('La Jornada', 'https://www.jornada.com.mx/rss/edicion.xml', 'national', 'es', true),
+  ('Infobae', 'https://www.infobae.com/arc/outboundfeeds/rss/', 'international', 'es', true),
   ('El Informador (Guadalajara, Jalisco)', 'https://www.informador.mx/rss/ultimas-noticias.xml', 'regional', 'es', true),
   ('Debate (Sinaloa)', 'https://www.debate.com.mx/rss/feed.xml', 'regional', 'es', true),
   ('Vanguardia (Coahuila)', 'https://vanguardia.com.mx/rss.xml', 'regional', 'es', true),

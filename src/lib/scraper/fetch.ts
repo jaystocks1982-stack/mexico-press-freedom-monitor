@@ -197,6 +197,7 @@ const PUBLISHER_BY_DOMAIN: Record<string, string> = {
   "apnews.com": "Associated Press",
   "theguardian.com": "The Guardian",
   "mexiconewsdaily.com": "Mexico News Daily",
+  "infobae.com": "Infobae",
 };
 
 /** Derive a clean publisher name from a canonical URL. */

@@ -43,6 +43,7 @@ export const BUILTIN_FEEDS: FeedTarget[] = [
   { name: "24 Horas", url: "https://www.24-horas.mx/feed/", type: "national", language: "es" },
   { name: "El Universal", url: "https://www.eluniversal.com.mx/arc/outboundfeeds/rss/", type: "national", language: "es" },
   { name: "La Jornada", url: "https://www.jornada.com.mx/rss/edicion.xml", type: "national", language: "es" },
+  { name: "Infobae", url: "https://www.infobae.com/arc/outboundfeeds/rss/", type: "international", language: "es" },
 
   // ── Regional & border outlets (state-level coverage) ──────────────────────
   { name: "El Informador (Guadalajara, Jalisco)", url: "https://www.informador.mx/rss/ultimas-noticias.xml", type: "regional", language: "es" },
