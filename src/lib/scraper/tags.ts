@@ -101,19 +101,3 @@ export function detectIncidentType(text: string): IncidentType {
   }
   return "general";
 }
-
-/**
- * Heuristic language detection for aggregator items (Google News).
- * Counts characteristic function words.
- */
-export function detectLanguage(text: string): "en" | "es" {
-  const t = text.toLowerCase();
-  const esWords = [" de ", " la ", " el ", " que ", " en ", " por ", " con ", " para ", " los ", " las ", " un ", " una ", " del ", " al ", " México", "méxico", " periodista", " prensa"];
-  const enWords = [" the ", " of ", " and ", " to ", " in ", " for ", " on ", " with ", " at ", " by ", " mexico", " journalist", " press "];
-  let es = 0;
-  let en = 0;
-  for (const w of esWords) if (t.includes(w)) es++;
-  for (const w of enWords) if (t.includes(w)) en++;
-  if (es === en) return /[ñáéíóúü¿¡]/i.test(text) ? "es" : "en";
-  return es > en ? "es" : "en";
-}

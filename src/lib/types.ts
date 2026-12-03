@@ -4,8 +4,7 @@ export type SourceType =
   | "watchdog"
   | "national"
   | "regional"
-  | "international"
-  | "aggregator";
+  | "international";
 
 export type IncidentType =
   | "violence_attack"

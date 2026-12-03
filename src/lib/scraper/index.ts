@@ -1,17 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Article, Lang, ScrapeResult, SourceType } from "../types";
-import { BUILTIN_FEEDS, LEGACY_BLOCKED_URLS, googleNewsTargets, type FeedTarget } from "./feeds";
+import { BUILTIN_FEEDS, LEGACY_BLOCKED_URLS, type FeedTarget } from "./feeds";
+import { parseFeed, type RawFeedItem } from "./fetch";
 import {
-  cleanGoogleTitle,
-  mapPool,
-  parseFeed,
-  publisherFromGoogleTitle,
-  publisherFromUrl,
-  type RawFeedItem,
-} from "./fetch";
-import { resolveArticleUrl } from "../decodeGoogleNewsUrl";
-import {
-  isGoogleNewsUrl,
   normalizeTitle,
   normalizeUrl,
   stripHtml,
@@ -19,7 +10,7 @@ import {
   truncateWords,
 } from "./normalize";
 import { assessRelevance } from "./relevance";
-import { detectIncidentType, detectLanguage, detectState } from "./tags";
+import { detectIncidentType, detectState } from "./tags";
 
 // Tuned for Vercel Hobby's 60s hard limit: 5s per-feed abort, batches of 12,
 // and a 45s soft time budget after which we upsert what we have and return.
@@ -48,9 +39,10 @@ interface Candidate {
 }
 
 /**
- * Keep the sources table in sync with the code: upsert builtin feeds (by url)
- * and deactivate legacy direct feeds that bot-block scrapers (403/404), so an
- * existing database migrates cleanly on the first scrape after deploy.
+ * Keep the sources table in sync with the code: upsert builtin direct feeds
+ * (by url) and deactivate legacy direct feeds that bot-block scrapers
+ * (403/404) plus any leftover news.google.com search URLs, so an existing
+ * database migrates cleanly on the first scrape after deploy.
  */
 async function syncSources(supabase: SupabaseClient): Promise<void> {
   try {
@@ -70,15 +62,15 @@ async function syncSources(supabase: SupabaseClient): Promise<void> {
         .update({ active: false })
         .in("url", LEGACY_BLOCKED_URLS);
     }
-    // deactivate superseded site-scoped Google News queries (any active GN
-    // search URL that is no longer in the builtin list)
+    // deactivate superseded Google News search URLs (the scraper is direct-
+    // feed only now; any active news.google.com source is stale)
     const builtinUrls = new Set(BUILTIN_FEEDS.map((f) => f.url));
     const { data: existing } = await supabase
       .from("sources")
       .select("id,url,active")
       .eq("active", true);
     const staleIds = (existing ?? [])
-      .filter((s) => isGoogleNewsUrl(s.url) && !builtinUrls.has(s.url))
+      .filter((s) => s.url.includes("news.google.com") && !builtinUrls.has(s.url))
       .map((s) => s.id);
     if (staleIds.length > 0) {
       await supabase.from("sources").update({ active: false }).in("id", staleIds);
@@ -95,26 +87,13 @@ async function loadFeedTargets(supabase: SupabaseClient): Promise<FeedTarget[]> 
     .select("name,url,type,language,active")
     .eq("active", true);
   if (error || !data || data.length === 0) return BUILTIN_FEEDS;
-  // DB sources replace the builtin list (they are synced from it), Google News
-  // generic queries are always added separately.
-  const byUrl = new Map(BUILTIN_FEEDS.map((f) => [f.url, f]));
-  const targets = data.map((s) => {
-    const builtin = byUrl.get(s.url);
-    return {
-      name: s.name,
-      url: s.url,
-      type: s.type as SourceType,
-      language: s.language as Lang,
-      aggregator: isGoogleNewsUrl(s.url),
-      publisher: builtin?.publisher,
-    };
-  });
-  // Direct publisher/press-freedom RSS feeds first: they yield canonical URLs
-  // with zero Google News wrappers, so they get the earliest (and, under the
-  // 45s soft budget, the guaranteed) fetch batches. Google News site-scoped
-  // queries run as fallback afterwards.
-  targets.sort((a, b) => Number(a.aggregator) - Number(b.aggregator));
-  return targets;
+  // DB sources replace the builtin list (they are synced from it on every run).
+  return data.map((s) => ({
+    name: s.name,
+    url: s.url,
+    type: s.type as SourceType,
+    language: s.language as Lang,
+  }));
 }
 
 async function candidateFromItem(
@@ -122,22 +101,13 @@ async function candidateFromItem(
   target: FeedTarget
 ): Promise<Candidate | null> {
   const url = item.link;
-  // Publisher attribution: for site-scoped Google News feeds the configured
-  // outlet name wins; otherwise use the RSS <source> tag, the title suffix,
-  // or the publisher derived from the URL — never a bare "Google News" label.
-  const sourceName =
-    target.aggregator === true
-      ? target.publisher ??
-        item.sourceTitle ??
-        publisherFromGoogleTitle(item.title) ??
-        (isGoogleNewsUrl(url) ? null : publisherFromUrl(url)) ??
-        target.name
-      : target.name;
+  // Direct feeds: the configured outlet name is the attribution.
+  const sourceName = target.name;
 
   const normalized = normalizeUrl(url);
   if (!normalized) return null;
 
-  const title = target.aggregator === true ? cleanGoogleTitle(item.title) : item.title;
+  const title = item.title;
   const rawSummary = stripHtml(item.contentSnippet ?? item.content ?? "");
   const summary = rawSummary ? truncateWords(rawSummary, 60) : null;
   const haystack = `${title} ${rawSummary} ${normalized}`;
@@ -153,8 +123,7 @@ async function candidateFromItem(
   const ageDays = (Date.now() - publishedAt.getTime()) / 86400000;
   if (ageDays > MAX_AGE_DAYS) return null;
 
-  const language: Lang =
-    target.aggregator === true ? detectLanguage(haystack) : target.language;
+  const language: Lang = target.language;
 
   return {
     title: truncateWords(title, 60),
@@ -171,9 +140,9 @@ async function candidateFromItem(
 }
 
 /**
- * Run a full scrape pass: every active source (DB + builtin fallback) plus the
- * Google News aggregator queries. Fault-tolerant: a failing source is logged
- * and skipped, never crashes the batch.
+ * Run a full scrape pass over every active direct RSS source (DB + builtin
+ * fallback). Fault-tolerant: a failing source is logged and skipped, never
+ * crashes the batch.
  */
 export async function runScrape(
   supabase: SupabaseClient,
@@ -183,10 +152,7 @@ export async function runScrape(
   const startedAt = new Date();
   const t0 = Date.now();
 
-  const dbSources = await loadFeedTargets(supabase);
-  // Generic Google News queries first: they are the most productive, so a
-  // time-budget cutoff still leaves the richest coverage scraped.
-  const targets: FeedTarget[] = [...googleNewsTargets(), ...dbSources];
+  const targets: FeedTarget[] = await loadFeedTargets(supabase);
 
   const perSource: ScrapeResult["perSource"] = [];
   const candidates: Candidate[] = [];
@@ -252,10 +218,10 @@ export async function runScrape(
   });
 
   // ── Title-based dedup ──────────────────────────────────────────────────────
-  // Google News gives the same story distinct wrapper URLs across queries, so
-  // also skip items whose normalized headline matches an existing article from
-  // the same source (last 14 days), the current batch, or a >90% similar
-  // headline published within 48h.
+  // The same story can appear in several outlet feeds, so also skip items
+  // whose normalized headline matches an existing article from the same
+  // source (last 14 days), the current batch, or a >90% similar headline
+  // published within 48h.
   const DAY = 86400000;
   const { data: recentRows } = await supabase
     .from("articles")
@@ -288,37 +254,14 @@ export async function runScrape(
     }
     deduped.push(c);
   }
-  const titleDeduped = deduped;
-
-  // Resolve Google News wrapper URLs to the direct publisher article URL so
-  // visitors never hit Google's "automated queries" block. Paced and
-  // budget-guarded; then deduplicate again by the resolved canonical URL.
-  const RESOLVE_BUDGET_MS = 40000;
-  await mapPool(titleDeduped, 8, async (c) => {
-    if (!isGoogleNewsUrl(c.url)) return;
-    if (Date.now() - t0 > RESOLVE_BUDGET_MS) return; // leave wrapper URL; backfill later
-    try {
-      const resolved = await resolveArticleUrl(c.url);
-      if (resolved && resolved !== c.url) c.url = normalizeUrl(resolved) ?? resolved;
-    } catch {
-      /* keep wrapper URL */
-    }
-  });
-  const seenResolved = new Set<string>();
-  const finalList = titleDeduped.filter((c) => {
-    if (seenResolved.has(c.url)) return false;
-    seenResolved.add(c.url);
-    return true;
-  });
+  const finalList = deduped;
 
   // Thumbnails come straight from the RSS XML (media:content / media:thumbnail
   // / enclosure / first <img>) — no per-article page fetches during cron runs.
 
   let added = 0;
   const duplicates =
-    Math.max(0, candidates.length - unique.length) +
-    titleDupes +
-    (titleDeduped.length - finalList.length);
+    Math.max(0, candidates.length - unique.length) + titleDupes;
   for (let i = 0; i < finalList.length; i += INSERT_CHUNK) {
     const slice = finalList.slice(i, i + INSERT_CHUNK);
     const withImage = slice.map(

@@ -77,15 +77,6 @@ export function titleSimilarity(a: string, b: string): number {
   return (2 * inter) / (A.size + B.size);
 }
 
-export function isGoogleNewsUrl(url: string): boolean {
-  try {
-    const host = new URL(url).hostname;
-    return host === "news.google.com" || host.endsWith(".news.google.com");
-  } catch {
-    return false;
-  }
-}
-
 /** Strip HTML tags and collapse whitespace — used to build clean summaries. */
 export function stripHtml(html: string): string {
   return html

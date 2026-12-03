@@ -10,7 +10,6 @@ const SOURCE_TYPES: SourceType[] = [
   "national",
   "regional",
   "international",
-  "aggregator",
 ];
 
 /** POST: add a new RSS/scrape source. */

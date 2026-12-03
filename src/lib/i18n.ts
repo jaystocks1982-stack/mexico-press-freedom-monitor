@@ -127,8 +127,6 @@ const en = {
     confirmHide: "Hide this article? It will disappear from the public feed and the scraper will not re-import it.",
     customAdded: "Article added.",
     scrapeDone: "Scrape finished.",
-    resolveNote:
-      "Google News blocks URL decoding from cloud (Vercel) IPs, so this cannot run here. To convert existing news.google.com wrapper links to direct publisher URLs, run on your own machine: npm run backfill-urls",
     stateNacional: "National",
 };
 
@@ -258,8 +256,6 @@ const es: typeof en = {
     confirmHide: "¿Ocultar este artículo? Desaparecerá del feed público y el rastreador no lo volverá a importar.",
     customAdded: "Artículo agregado.",
     scrapeDone: "Rastreo completado.",
-    resolveNote:
-      "Google News bloquea la decodificación de URLs desde IPs de la nube (Vercel), así que no se puede ejecutar aquí. Para convertir los enlaces existentes de news.google.com en URLs directas del medio, ejecuta en tu propia computadora: npm run backfill-urls",
     stateNacional: "Nacional",
 };
 

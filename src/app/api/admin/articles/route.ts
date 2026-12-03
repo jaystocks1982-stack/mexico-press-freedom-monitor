@@ -12,7 +12,6 @@ const SOURCE_TYPES: SourceType[] = [
   "national",
   "regional",
   "international",
-  "aggregator",
 ];
 
 /** POST: manually add a custom breaking-news link. */

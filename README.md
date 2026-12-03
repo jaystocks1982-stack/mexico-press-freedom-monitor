@@ -11,9 +11,10 @@ their original published language — only the interface chrome is translated.
 - **Next.js 15 (App Router) + TypeScript + Tailwind CSS**
 - **Supabase** — PostgreSQL (`articles`, `sources`, `alert_subscriptions`, `scrape_logs`,
   `admin_users`), Supabase Auth (single-admin email/password login), Row-Level Security
-- **Scraper** — `rss-parser` + `cheerio` (Google News redirect resolution), hybrid
-  sourcing: targeted Google News RSS queries (ES/EN) + direct watchdog/outlet feeds,
-  with a strict relevance classifier, Mexican-state tagging and incident classification
+- **Scraper** — `rss-parser` + `cheerio`, direct RSS feeds only (press-freedom
+  watchdogs + national/regional Mexican outlets + English-language Mexico coverage),
+  so every article carries its canonical publisher URL; strict relevance classifier,
+  Mexican-state tagging and incident classification
 - **Icons** — `lucide-react`
 - **Deployment** — Vercel-compatible serverless; `vercel.json` schedules
   `GET /api/scrape` once per day (`0 12 * * *`, Hobby-plan safe). The endpoint also
@@ -32,7 +33,7 @@ src/app/                     # App Router pages & API routes
   api/admin/*                # dashboard actions (scrape, articles, sources, logs)
 src/components/              # header, toggles, feed, modals, admin dashboard
 src/lib/supabase/            # browser / server / admin (secret) clients
-src/lib/scraper/             # feeds, fetch, googleNews, normalize, relevance, tags, index
+src/lib/scraper/             # feeds, fetch, normalize, relevance, tags, index
 src/lib/i18n.ts              # EN/ES UI dictionary
 ```
 
@@ -132,12 +133,13 @@ or from the admin dashboard (**Run scrape now** / **Ejecutar rastreo**).
 
 ## Scraper behaviour
 
-- **Hybrid sourcing**: ~25 Google News RSS queries (Spanish `hl=es-419&gl=MX` and
-  English `hl=en-US&gl=US`, incl. a regional sweep over high-risk states) + direct
-  RSS feeds (Artículo 19, Propuesta Cívica, CIMAC, CPJ, RSF, Animal Político, Proceso,
-  Aristegui, SinEmbargo, La Jornada, El Universal, RíoDoce, Zeta).
-- Google News redirect links are resolved to canonical publisher URLs (cheerio),
-  falling back to the RSS link when blocked.
+- **Direct-feed sourcing**: only canonical RSS feeds are scraped — press-freedom
+  organizations (Artículo 19 México, CPJ, CIMAC, Pie de Página, Knight Center) plus
+  national outlets (Aristegui, Animal Político, SinEmbargo, Proceso, El Financiero,
+  Excélsior, 24 Horas), regional/border papers (El Informador, Debate, Vanguardia,
+  El Siglo de Torreón, Diario de Yucatán, Diario de Juárez) and English-language
+  Mexico coverage (The Guardian, Mexico News Daily). No Google News wrappers, so
+  every stored URL links straight to the publisher.
 - URLs are normalized (tracking params stripped) and deduplicated via a unique
   constraint; hidden articles are never re-imported.
 - A strict relevance classifier requires a Mexico anchor + a press anchor + an

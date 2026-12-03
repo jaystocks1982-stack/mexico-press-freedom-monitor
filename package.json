@@ -8,8 +8,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "tsx scripts/relevance.test.ts && tsx scripts/dedupe.test.ts",
-    "backfill-urls": "node scripts/backfill-urls.mjs"
+    "test": "tsx scripts/relevance.test.ts && tsx scripts/dedupe.test.ts"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",
@@ -17,7 +16,6 @@
     "@supabase/ssr": "^0.5.2",
     "@supabase/supabase-js": "^2.47.10",
     "cheerio": "^1.0.0",
-    "google-news-url-decoder": "^1.2.2",
     "lucide-react": "^0.469.0",
     "next": "15.5.29",
     "react": "19.0.0",

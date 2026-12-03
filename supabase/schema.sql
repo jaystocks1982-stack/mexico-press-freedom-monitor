@@ -46,7 +46,7 @@ create table if not exists public.articles (
   url           text not null unique,          -- normalized (no utm_*/tracking params)
   source_name   text not null,
   source_type   text not null check (
-    source_type in ('watchdog','national','regional','international','aggregator')
+    source_type in ('watchdog','national','regional','international')
   ),
   language      text not null check (language in ('en','es')),
   published_at  timestamptz not null,
@@ -106,7 +106,7 @@ create table if not exists public.sources (
   name           text not null,
   url            text not null unique,
   type           text not null check (
-    type in ('watchdog','national','regional','international','aggregator')
+    type in ('watchdog','national','regional','international')
   ),
   language       text not null check (language in ('en','es')),
   active         boolean not null default true,
@@ -236,49 +236,29 @@ create policy "scrape_logs_admin_insert" on public.scrape_logs
   with check (public.is_admin());
 
 -- ── Seed: initial sources ────────────────────────────────────────────────────
--- Direct feeds that bot-block scrapers are replaced by site-scoped Google News
--- RSS searches (never blocked); the scraper auto-syncs this list on every run.
--- For existing databases, run:
---   update public.sources set active = false where url in (
---     'https://www.animalpolitico.com/feed/','https://www.proceso.com.mx/feed/',
---     'https://www.jornada.com.mx/rss/ultimas.xml','https://www.sinembargo.mx/feed/',
---     'https://www.eluniversal.com.mx/rss/notashome.xml','https://riodoce.com/feed/',
---     'https://zetatijuana.com/feed/','https://aristeguinoticias.com/feed/',
---     'https://rsf.org/en/feed','https://www.propuestacivica.org.mx/feed/');
+-- Direct RSS feeds only: every article arrives with its canonical publisher
+-- URL (no Google News wrappers). The scraper auto-syncs this list on every
+-- run and deactivates leftover news.google.com search URLs in existing DBs:
+--   update public.sources set active = false where url like '%news.google.com%';
 insert into public.sources (name, url, type, language, active) values
   ('Artículo 19 México', 'https://articulo19.org/feed/', 'watchdog', 'es', true),
-  ('CIMAC', 'https://cimacnoticias.com.mx/feed/', 'watchdog', 'es', true),
-  ('Committee to Protect Journalists', 'https://cpj.org/feed/', 'international', 'en', true),
+  ('Committee to Protect Journalists (CPJ)', 'https://cpj.org/feed/', 'international', 'en', true),
+  ('CIMAC Noticias', 'https://cimacnoticias.com.mx/feed/', 'watchdog', 'es', true),
   ('Pie de Página', 'https://piedepagina.mx/feed/', 'national', 'es', true),
   ('Knight Center / LatAm Journalism Review', 'https://latamjournalismreview.org/feed/', 'international', 'en', true),
   ('Aristegui Noticias', 'https://editorial.aristeguinoticias.com/category/mexico/feed/', 'national', 'es', true),
   ('Animal Político', 'https://www.animalpolitico.com/feed', 'national', 'es', true),
   ('SinEmbargo', 'https://www.sinembargo.mx/feed', 'national', 'es', true),
-  ('UNHCR / ACNUR', 'https://news.google.com/rss/search?q=(site%3Aunhcr.org%20OR%20site%3Aacnur.org)%20(Mexico%20OR%20M%C3%A9xico)%20(journalist%20OR%20periodista%20OR%20press%20OR%20prensa%20OR%20%22freedom%20of%20expression%22%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'international', 'es', true),
-  ('IACHR / CIDH', 'https://news.google.com/rss/search?q=(site%3Aoas.org%20OR%20%22CIDH%22%20OR%20%22IACHR%22)%20(Mexico%20OR%20M%C3%A9xico)%20(periodista%20OR%20journalist%20OR%20prensa%20OR%20press%20OR%20RELE%20OR%20%22libertad%20de%20expresi%C3%B3n%22%20OR%20%22freedom%20of%20expression%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'international', 'es', true),
-  ('European Union', 'https://news.google.com/rss/search?q=(site%3Aeeas.europa.eu%20OR%20%22Uni%C3%B3n%20Europea%22%20OR%20%22European%20Union%22)%20(Mexico%20OR%20M%C3%A9xico)%20(periodista%20OR%20journalist%20OR%20prensa%20OR%20press%20OR%20%22libertad%20de%20expresi%C3%B3n%22%20OR%20%22freedom%20of%20expression%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'international', 'es', true),
-  ('RSF', 'https://news.google.com/rss/search?q=(site%3Arsf.org%20OR%20%22Reporteros%20Sin%20Fronteras%22%20OR%20%22Reporters%20Without%20Borders%22)%20(Mexico%20OR%20M%C3%A9xico)&hl=es-419&gl=MX&ceid=MX:es-419', 'international', 'es', true),
-  ('CPJ', 'https://news.google.com/rss/search?q=(site%3Acpj.org%20OR%20%22Comit%C3%A9%20para%20la%20Protecci%C3%B3n%20de%20los%20Periodistas%22%20OR%20%22Committee%20to%20Protect%20Journalists%22)%20(Mexico%20OR%20M%C3%A9xico)&hl=en-US&gl=US&ceid=US:en', 'international', 'en', true),
-  ('SIP / IAPA', 'https://news.google.com/rss/search?q=(site%3Asipiapa.org%20OR%20%22Sociedad%20Interamericana%20de%20Prensa%22%20OR%20%22Inter%20American%20Press%20Association%22)%20(Mexico%20OR%20M%C3%A9xico)&hl=es-419&gl=MX&ceid=MX:es-419', 'international', 'es', true),
-  ('Knight Center (GN)', 'https://news.google.com/rss/search?q=site%3Alatamjournalismreview.org%20(Mexico%20OR%20M%C3%A9xico)&hl=en-US&gl=US&ceid=US:en', 'international', 'en', true),
-  ('Propuesta Cívica', 'https://news.google.com/rss/search?q=site%3Apropuestacivica.org.mx%20(periodista%20OR%20periodistas%20OR%20prensa%20OR%20censura%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'watchdog', 'es', true),
-  ('Animal Político', 'https://news.google.com/rss/search?q=(site%3Aanimalpolitico.com%20OR%20site%3Agrupoanimal.mx)%20(periodista%20OR%20periodistas%20OR%20prensa%20OR%20censura%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'national', 'es', true),
-  ('Proceso', 'https://news.google.com/rss/search?q=site%3Aproceso.com.mx%20(periodista%20OR%20periodistas%20OR%20prensa%20OR%20censura%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'national', 'es', true),
-  ('La Jornada', 'https://news.google.com/rss/search?q=site%3Ajornada.com.mx%20(periodista%20OR%20periodistas%20OR%20prensa%20OR%20censura%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'national', 'es', true),
-  ('SinEmbargo', 'https://news.google.com/rss/search?q=site%3Asinembargo.mx%20(periodista%20OR%20periodistas%20OR%20prensa%20OR%20censura%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'national', 'es', true),
-  ('El Universal', 'https://news.google.com/rss/search?q=site%3Aeluniversal.com.mx%20(periodista%20OR%20periodistas%20OR%20prensa%20OR%20censura%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'national', 'es', true),
-  ('Aristegui Noticias', 'https://news.google.com/rss/search?q=site%3Aaristeguinoticias.com%20(periodista%20OR%20periodistas%20OR%20prensa%20OR%20censura%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'national', 'es', true),
-  ('La Silla Rota', 'https://news.google.com/rss/search?q=site%3Alasillarota.com%20(periodista%20OR%20periodistas%20OR%20prensa%20OR%20censura%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'national', 'es', true),
-  ('El Financiero', 'https://news.google.com/rss/search?q=site%3Aelfinanciero.com.mx%20(periodista%20OR%20periodistas%20OR%20prensa%20OR%20censura%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'national', 'es', true),
-  ('El Economista', 'https://news.google.com/rss/search?q=site%3Aeleconomista.com.mx%20(periodista%20OR%20periodistas%20OR%20prensa%20OR%20censura%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'national', 'es', true),
-  ('SDP Noticias', 'https://news.google.com/rss/search?q=site%3Asdpnoticias.com%20(periodista%20OR%20periodistas%20OR%20prensa%20OR%20censura%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'national', 'es', true),
-  ('N+', 'https://news.google.com/rss/search?q=site%3Anmas.com.mx%20(periodista%20OR%20periodistas%20OR%20prensa%20OR%20censura%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'national', 'es', true),
-  ('RíoDoce', 'https://news.google.com/rss/search?q=site%3Ariodoce.mx%20(periodista%20OR%20periodistas%20OR%20prensa%20OR%20censura%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'regional', 'es', true),
-  ('Zeta Tijuana', 'https://news.google.com/rss/search?q=site%3Azetatijuana.com%20(periodista%20OR%20periodistas%20OR%20prensa%20OR%20censura%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'regional', 'es', true),
-  ('Pie de Página (GN)', 'https://news.google.com/rss/search?q=site%3Apiedepagina.mx%20(periodista%20OR%20periodistas%20OR%20prensa%20OR%20censura%20OR%20%22libertad%20de%20expresi%C3%B3n%22)&hl=es-419&gl=MX&ceid=MX:es-419', 'national', 'es', true),
-  ('New York Times', 'https://news.google.com/rss/search?q=site%3Anytimes.com%20(Mexico%20OR%20M%C3%A9xico)%20(journalist%20OR%20journalists%20OR%20press%20OR%20censorship%20OR%20%22press%20freedom%22)&hl=en-US&gl=US&ceid=US:en', 'international', 'en', true),
-  ('Los Angeles Times', 'https://news.google.com/rss/search?q=site%3Alatimes.com%20(Mexico%20OR%20M%C3%A9xico)%20(journalist%20OR%20journalists%20OR%20press%20OR%20censorship%20OR%20%22press%20freedom%22)&hl=en-US&gl=US&ceid=US:en', 'international', 'en', true),
-  ('The Washington Post', 'https://news.google.com/rss/search?q=site%3Awashingtonpost.com%20(Mexico%20OR%20M%C3%A9xico)%20(journalist%20OR%20journalists%20OR%20press%20OR%20censorship%20OR%20%22press%20freedom%22)&hl=en-US&gl=US&ceid=US:en', 'international', 'en', true),
-  ('Associated Press', 'https://news.google.com/rss/search?q=site%3Aapnews.com%20(Mexico%20OR%20M%C3%A9xico)%20(journalist%20OR%20journalists%20OR%20press%20OR%20censorship%20OR%20%22press%20freedom%22)&hl=en-US&gl=US&ceid=US:en', 'international', 'en', true),
-  ('The Guardian', 'https://news.google.com/rss/search?q=site%3Atheguardian.com%20(Mexico%20OR%20M%C3%A9xico)%20(journalist%20OR%20journalists%20OR%20press%20OR%20censorship%20OR%20%22press%20freedom%22)&hl=en-US&gl=US&ceid=US:en', 'international', 'en', true)
+  ('Proceso', 'https://www.proceso.com.mx/rss/feed.html', 'national', 'es', true),
+  ('El Financiero', 'https://www.elfinanciero.com.mx/arc/outboundfeeds/rss/?outputType=xml', 'national', 'es', true),
+  ('Excélsior', 'https://www.excelsior.com.mx/rss.xml', 'national', 'es', true),
+  ('24 Horas', 'https://www.24-horas.mx/feed/', 'national', 'es', true),
+  ('El Informador (Guadalajara, Jalisco)', 'https://www.informador.mx/rss/ultimas-noticias.xml', 'regional', 'es', true),
+  ('Debate (Sinaloa)', 'https://www.debate.com.mx/rss/feed.xml', 'regional', 'es', true),
+  ('Vanguardia (Coahuila)', 'https://vanguardia.com.mx/rss.xml', 'regional', 'es', true),
+  ('El Siglo de Torreón (Coahuila/Durango)', 'https://www.elsiglodetorreon.com.mx/index.xml', 'regional', 'es', true),
+  ('Diario de Yucatán', 'https://www.yucatan.com.mx/feed/', 'regional', 'es', true),
+  ('Diario de Juárez (Chihuahua)', 'https://diario.mx/jrz/media/sitemaps/rss.xml', 'regional', 'es', true),
+  ('The Guardian — Mexico', 'https://www.theguardian.com/world/mexico/rss', 'international', 'en', true),
+  ('Mexico News Daily', 'https://mexiconewsdaily.com/feed/', 'international', 'en', true)
 on conflict (url) do update set active = true;

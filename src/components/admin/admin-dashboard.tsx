@@ -12,7 +12,6 @@ import {
   Plus,
   RefreshCw,
   Mail,
-  Link2,
   X,
 } from "lucide-react";
 import { useLang } from "../providers";
@@ -29,7 +28,7 @@ const INCIDENT_TYPES: IncidentType[] = [
   "policy_protection",
   "general",
 ];
-const SOURCE_TYPES: SourceType[] = ["watchdog", "national", "regional", "international", "aggregator"];
+const SOURCE_TYPES: SourceType[] = ["watchdog", "national", "regional", "international"];
 
 type Tab = "scrape" | "articles" | "sources";
 
@@ -190,9 +189,6 @@ function ScrapePanel({
       {digestMsg && (
         <p className="text-sm text-neutral-600 dark:text-neutral-300">{digestMsg}</p>
       )}
-      <p className="max-w-2xl rounded-md border border-amber-300/60 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
-        <Link2 size={13} className="mr-1 inline-block -translate-y-px" /> {dict.resolveNote}
-      </p>
 
       {result && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
