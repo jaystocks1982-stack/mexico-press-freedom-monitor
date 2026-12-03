@@ -16,7 +16,7 @@ export function SubscribeModal({
 }) {
   const { lang, dict } = useLang();
   const [email, setEmail] = useState("");
-  const [alertLang, setAlertLang] = useState<Lang | "all">(lang);
+  const [alertLang, setAlertLang] = useState<Lang | "both">(lang);
   const [status, setStatus] = useState<"idle" | "saving" | "done" | "error">("idle");
   const [serverError, setServerError] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
@@ -138,11 +138,11 @@ export function SubscribeModal({
                 id="sub-lang"
                 className="input"
                 value={alertLang}
-                onChange={(e) => setAlertLang(e.target.value as Lang | "all")}
+                onChange={(e) => setAlertLang(e.target.value as Lang | "both")}
               >
                 <option value="es">Español</option>
                 <option value="en">English</option>
-                <option value="all">Español + English</option>
+                <option value="both">Español + English</option>
               </select>
             </div>
             <div className="flex gap-2">

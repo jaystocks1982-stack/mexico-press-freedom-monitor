@@ -144,7 +144,7 @@ create policy "sources_admin_delete" on public.sources
 create table if not exists public.alert_subscriptions (
   id               uuid primary key default gen_random_uuid(),
   email            text not null unique,
-  language         text not null default 'es' check (language in ('en','es','all')),
+  language         text not null default 'es' check (language in ('en','es','both')),
   frequency        text not null default 'daily' check (frequency in ('breaking','daily','weekly')),
   verified         boolean not null default true,
   active           boolean not null default true,
@@ -158,7 +158,7 @@ create table if not exists public.alert_subscriptions (
 -- alter table public.alert_subscriptions add column if not exists verified boolean not null default true;
 -- alter table public.alert_subscriptions add column if not exists unsubscribe_token text unique default gen_random_uuid()::text;
 -- alter table public.alert_subscriptions drop constraint if exists alert_subscriptions_language_check;
--- alter table public.alert_subscriptions add constraint alert_subscriptions_language_check check (language in ('en','es','all'));
+-- alter table public.alert_subscriptions add constraint alert_subscriptions_language_check check (language in ('en','es','both'));
 
 -- ── Alert send log (digest watermark) ────────────────────────────────────────
 create table if not exists public.alert_sends (

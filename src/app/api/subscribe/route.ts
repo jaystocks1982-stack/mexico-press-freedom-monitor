@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isValidEmail } from "@/lib/utils";
 import { confirmationEmail, FROM_EMAIL, getResend, unsubscribeUrl, type SubLang } from "@/lib/email";
-import type { Lang } from "@/lib/types";
+
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
 
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const language: SubLang =
-    body.language === "en" || body.language === "es" || body.language === "all"
+    body.language === "en" || body.language === "es" || body.language === "both"
       ? body.language
       : "es";
   if (!isValidEmail(email)) {
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
   let emailSent = false;
   const resend = getResend();
   if (resend && token) {
-    const lang: Lang = (row?.language as Lang) === "en" ? "en" : "es";
+    const lang: SubLang = (row?.language as SubLang) === "en" ? "en" : (row?.language as SubLang) === "both" ? "both" : "es";
     const { subject, html } = confirmationEmail(lang, token);
     const { error: sendErr } = await resend.emails.send({
       from: FROM_EMAIL,

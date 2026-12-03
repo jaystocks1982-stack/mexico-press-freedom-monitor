@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSessionEmail, isAdminSession } from "@/lib/supabase/server";
-import { digestEmail, getResend, unsubscribeUrl, FROM_EMAIL } from "@/lib/email";
-import type { Article, Lang } from "@/lib/types";
+import { digestEmail, getResend, unsubscribeUrl, FROM_EMAIL, type SubLang } from "@/lib/email";
+import type { Article } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -77,15 +77,20 @@ async function handle(request: NextRequest) {
     });
   }
 
-  // recipients
-  let recipients: Array<{ email: string; language: string; unsubscribe_token: string | null }>;
+  // recipients: language groups are en / es / both. "both" subscribers get a
+  // combined bilingual digest (all articles, EN+ES tags). Equivalent to
+  // querying .in("language", ["en","both"]) for the EN digest and
+  // .in("language", ["es","both"]) for the ES digest, with "both" receiving the
+  // combined edition instead of a single-language one.
+  let recipients: Array<{ email: string; language: SubLang; unsubscribe_token: string | null }>;
   if (isTest) {
-    recipients = [{ email: sessionEmail as string, language: "all", unsubscribe_token: null }];
+    recipients = [{ email: sessionEmail as string, language: "both", unsubscribe_token: null }];
   } else {
     const { data: subs, error: subErr } = await supabase
       .from("alert_subscriptions")
       .select("email,language,unsubscribe_token")
-      .eq("active", true);
+      .eq("active", true)
+      .in("language", ["en", "es", "both"]);
     if (subErr) {
       return NextResponse.json({ ok: false, error: subErr.message }, { status: 500 });
     }
@@ -95,9 +100,9 @@ async function handle(request: NextRequest) {
   let sent = 0;
   const failed: string[] = [];
   for (const r of recipients) {
-    const lang: Lang = r.language === "en" ? "en" : "es";
+    const lang: SubLang = r.language === "en" ? "en" : r.language === "both" ? "both" : "es";
     const list =
-      r.language === "all" ? news : news.filter((a) => a.language === r.language);
+      lang === "both" ? news : news.filter((a) => a.language === lang);
     if (list.length === 0) continue;
     const { subject, html } = digestEmail(lang, list, r.unsubscribe_token);
     try {

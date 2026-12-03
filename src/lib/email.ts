@@ -25,7 +25,7 @@ export function unsubscribeUrl(token: string): string {
   return `${SITE_URL}/api/unsubscribe?token=${encodeURIComponent(token)}`;
 }
 
-type SubLang = Lang | "all";
+type SubLang = Lang | "both";
 
 const STR = {
   en: {
@@ -41,6 +41,24 @@ const STR = {
     viewSite: "Open the monitor",
     unsubscribe: "Unsubscribe",
     stateLabel: "State",
+  },
+  both: {
+    confirmSubject:
+      "Confirm your alerts · Confirma tus alertas — Mexico Press Freedom Monitor",
+    confirmTitle: "You're subscribed · Ya estás suscrito/a",
+    confirmBody:
+      "Thanks for subscribing / Gracias por suscribirte. You'll receive a bilingual daily digest of press freedom in Mexico. / Recibirás un resumen diario bilingüe sobre la libertad de prensa en México.",
+    confirmNote:
+      "Unsubscribe anytime. / Puedes cancelar en cualquier momento.",
+    digestSubject:
+      "Daily digest · Resumen diario — press freedom in Mexico / libertad de prensa en México",
+    digestTitle: "Mexico Press Freedom Monitor · Monitor de Libertad de Prensa en México",
+    digestIntro:
+      "New stories in the last 24 hours (EN + ES): / Nuevas notas en las últimas 24 horas (EN + ES):",
+    empty: "No new stories in this window. / No hay notas nuevas en este periodo.",
+    viewSite: "Open the monitor · Abrir el monitor",
+    unsubscribe: "Unsubscribe · Cancelar suscripción",
+    stateLabel: "State · Estado",
   },
   es: {
     confirmSubject: "Confirma tus alertas de libertad de prensa — Monitor de Libertad de Prensa en México",
@@ -76,8 +94,8 @@ const PAGE = (title: string, body: string) => `<!doctype html>
 </div>
 </body></html>`;
 
-export function confirmationEmail(lang: Lang, token: string) {
-  const t = STR[lang];
+export function confirmationEmail(lang: SubLang, token: string) {
+  const t = STR[lang] ?? STR.es;
   const body = `
     <h1 style="font-family:Georgia,'Times New Roman',serif;font-size:22px;margin:0 0 12px;">${esc(t.confirmTitle)}</h1>
     <p style="font-size:14px;line-height:1.6;margin:0 0 12px;">${esc(t.confirmBody)}</p>
@@ -88,8 +106,8 @@ export function confirmationEmail(lang: Lang, token: string) {
   return { subject: t.confirmSubject, html: PAGE(t.confirmTitle, body) };
 }
 
-export function digestEmail(lang: Lang, articles: Article[], token: string | null) {
-  const t = STR[lang];
+export function digestEmail(lang: SubLang, articles: Article[], token: string | null) {
+  const t = STR[lang] ?? STR.es;
   const items = articles
     .map((a) => {
       const badge = a.state

@@ -55,12 +55,12 @@ src/lib/i18n.ts              # EN/ES UI dictionary
 
    ```sql
    -- email alerts (Resend): frequency, verified flag, unsubscribe token,
-   -- 'all' language option, and the digest watermark table
+   -- 'both' language option (combined bilingual digest), and the digest watermark table
    alter table public.alert_subscriptions add column if not exists frequency text not null default 'daily';
    alter table public.alert_subscriptions add column if not exists verified boolean not null default true;
    alter table public.alert_subscriptions add column if not exists unsubscribe_token text unique default gen_random_uuid()::text;
    alter table public.alert_subscriptions drop constraint if exists alert_subscriptions_language_check;
-   alter table public.alert_subscriptions add constraint alert_subscriptions_language_check check (language in ('en','es','all'));
+   alter table public.alert_subscriptions add constraint alert_subscriptions_language_check check (language in ('en','es','both'));
    ```
 
    (the `alert_sends` table, the public one-click-unsubscribe RLS policy, and the
