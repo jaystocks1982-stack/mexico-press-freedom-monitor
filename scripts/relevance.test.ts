@@ -1,0 +1,185 @@
+/**
+ * Relevance classifier test suite — run with `npm test`.
+ * Verifies that ONLY articles directly about Mexico pass, including that
+ * global CPJ/RSF stories (Nigeria, Colombia, …) are rejected.
+ */
+import { assessRelevance } from "../src/lib/scraper/relevance";
+import { detectState, detectIncidentType } from "../src/lib/scraper/tags";
+
+interface Case {
+  title: string;
+  summary?: string;
+  expect: boolean;
+  note?: string;
+}
+
+const cases: Case[] = [
+  // ── Must REJECT: global stories leaking in from CPJ / RSF ────────────────
+  {
+    title: "Nigeria remands FIJ founder Fisayo Soyombo as reporter Daniel Ojukwu remains detained",
+    summary: "CPJ statement on press freedom in Nigeria.",
+    expect: false,
+    note: "Nigeria story from CPJ",
+  },
+  {
+    title: "Colombia: Segundo ataque contra medios de comunicación en Cali; Caracol Radio affected",
+    summary: "RSF condena ataques a la prensa en Colombia.",
+    expect: false,
+    note: "Colombia story from RSF",
+  },
+  {
+    title: "Ukraine: journalist killed in drone strike in Kyiv",
+    summary: "Reporter for Reuters among dead.",
+    expect: false,
+    note: "Ukraine story",
+  },
+  {
+    title: "Gaza: five journalists killed in strike on media tent",
+    summary: "CPJ calls for protection of journalists in Gaza.",
+    expect: false,
+    note: "Gaza story",
+  },
+  {
+    title: "Venezuela: UNHCR reports detained journalists in Caracas",
+    summary: "ACNUR statement on Venezuela.",
+    expect: false,
+    note: "Venezuela story from UNHCR feed",
+  },
+  {
+    title: "USA: press freedom debate in Congress over shield law",
+    summary: "New York Times coverage of the US Congress.",
+    expect: false,
+    note: "USA story from NYT feed",
+  },
+  {
+    title: "AP: Nigeria arrests editor over corruption investigation",
+    summary: "Associated Press report on Nigeria.",
+    expect: false,
+    note: "Nigeria story from AP feed",
+  },
+  {
+    title: "The Guardian: Colombia journalist murdered in Cauca",
+    summary: "Guardian coverage of Colombia.",
+    expect: false,
+    note: "Colombia story from Guardian feed",
+  },
+  {
+    title: "RSF world index ranks Mexico among most dangerous for journalists",
+    summary: "El informe también menciona a Colombia y Rusia.", // foreign names only in body, Mexico is the subject
+    expect: true,
+    note: "Mexico is the headline subject; foreign names in summary only",
+  },
+  {
+    title: "IACHR / CIDH exige a México proteger a periodistas desplazados",
+    summary: "La Comisión Interamericana se pronunció sobre México.",
+    expect: true,
+    note: "IACHR story explicitly about Mexico",
+  },
+  {
+    title: "New York Times: Mexican reporters face spyware and surveillance",
+    summary: "NYT investigation into Mexico.",
+    expect: true,
+    note: "NYT story explicitly about Mexico",
+  },
+  // ── Must REJECT: incidental mentions / noise ─────────────────────────────
+  {
+    title: "Según informaron periodistas en el lugar de los hechos, hubo un homicidio en Sinaloa",
+    summary: "",
+    expect: false,
+    note: "incidental 'periodistas' mention",
+  },
+  {
+    title: "El equipo de Chivas ganó el partido de la Liga MX en Guadalajara",
+    summary: "",
+    expect: false,
+    note: "sports noise",
+  },
+  {
+    title: "Actriz mexicana estrena película en festival de cine de Cannes",
+    summary: "",
+    expect: false,
+    note: "entertainment noise (mentions Mexico but no press anchor)",
+  },
+  {
+    title: "M-related rumour in the press about a celebrity couple",
+    summary: "Entertainment gossip in the Mexican press.",
+    expect: false,
+    note: "gossip, no incident signal",
+  },
+  // ── Must ACCEPT: genuine Mexico press-freedom stories ────────────────────
+  {
+    title: "Asesinan a fotoperiodista en Chilpancingo, Guerrero",
+    summary: "El periodista cubría temas de seguridad en Guerrero.",
+    expect: true,
+  },
+  {
+    title: "CPJ condena el asesinato de un periodista en México",
+    summary: "La organización pidió justicia a las autoridades mexicanas.",
+    expect: true,
+    note: "CPJ story explicitly about Mexico",
+  },
+  {
+    title: "Mexican journalist attacked while covering protest in Mexico City",
+    summary: "Police used tear gas against reporters in CDMX.",
+    expect: true,
+  },
+  {
+    title: "Artículo 19 México documenta agresiones contra la prensa durante 2026",
+    summary: "Informe anual sobre libertad de expresión.",
+    expect: true,
+  },
+  {
+    title: "FGR abre carpeta de investigación por amenazas a periodista en Sinaloa",
+    summary: "La FEADLE atrae el caso.",
+    expect: true,
+    note: "Mexican institutions (FGR/FEADLE) as geo anchor",
+  },
+  {
+    title: "Periodismo en Tamaulipas: aprender a guardar silencio",
+    summary: "Autocensura entre reporteros de Ciudad Victoria.",
+    expect: true,
+  },
+  {
+    title: "Pegasus espió a periodistas mexicanos, revela investigación",
+    summary: "",
+    expect: true,
+  },
+  {
+    title: "La libertad de prensa en México está en riesgo, alerta informe anual",
+    summary: "",
+    expect: true,
+  },
+  {
+    title: "Acoso judicial contra periodista que investigaba corrupción en Sonora",
+    summary: "",
+    expect: true,
+  },
+  {
+    title: "CPJ alerta sobre periodistas detenidos en Nigeria y México",
+    summary: "El organismo reporta casos en ambos países.",
+    expect: true,
+    note: "mentions Mexico in headline → Mexico-relevant",
+  },
+];
+
+let pass = 0;
+let fail = 0;
+for (const c of cases) {
+  const v = assessRelevance(c.title, c.summary ?? "");
+  const ok = v.relevant === c.expect;
+  if (ok) pass++;
+  else fail++;
+  console.log(
+    ok ? "PASS" : "FAIL",
+    `[${c.expect ? "accept" : "reject"}]`,
+    c.note ?? c.title.slice(0, 60),
+    ok ? "" : `→ got relevant=${v.relevant} reasons=${v.reasons.join(",")}`
+  );
+}
+
+// tag sanity on a known Mexico story
+const t = "Asesinan a fotoperiodista en Chilpancingo, Guerrero";
+console.log("state:", detectState(t), "incident:", detectIncidentType(t));
+
+console.log(`\n${pass} passed, ${fail} failed`);
+if (fail > 0) process.exit(1);

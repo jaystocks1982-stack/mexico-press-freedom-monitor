@@ -1,0 +1,718 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
+import {
+  Eye,
+  EyeOff,
+  Pin,
+  PinOff,
+  Play,
+  Plus,
+  RefreshCw,
+  X,
+} from "lucide-react";
+import { useLang } from "../providers";
+import { createClient } from "@/lib/supabase/client";
+import { MEXICAN_STATES } from "@/lib/scraper/tags";
+import { formatDateTime } from "@/lib/utils";
+import type { Article, IncidentType, Lang, ScrapeLog, ScrapeResult, Source, SourceType } from "@/lib/types";
+
+const INCIDENT_TYPES: IncidentType[] = [
+  "violence_attack",
+  "killing",
+  "judicial_harassment",
+  "censorship_surveillance",
+  "policy_protection",
+  "general",
+];
+const SOURCE_TYPES: SourceType[] = ["watchdog", "national", "regional", "international", "aggregator"];
+
+type Tab = "scrape" | "articles" | "sources";
+
+export function AdminDashboard({
+  email,
+  initialArticles,
+  initialSources,
+  initialLogs,
+}: {
+  email: string;
+  initialArticles: Article[];
+  initialSources: Source[];
+  initialLogs: ScrapeLog[];
+}) {
+  const { lang, dict } = useLang();
+  const router = useRouter();
+  const [tab, setTab] = useState<Tab>("scrape");
+  const [articles, setArticles] = useState(initialArticles);
+  const [sources, setSources] = useState(initialSources);
+  const [logs, setLogs] = useState(initialLogs);
+
+  const signOut = async () => {
+    await createClient().auth.signOut();
+    router.push("/admin/login");
+    router.refresh();
+  };
+
+  const tabs: Array<{ id: Tab; label: string }> = [
+    { id: "scrape", label: dict.runScrape },
+    { id: "articles", label: `${dict.articles} (${articles.length})` },
+    { id: "sources", label: `${dict.sources} (${sources.length})` },
+  ];
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-serif text-2xl font-semibold">{dict.adminDashboard}</h1>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400">{email}</p>
+        </div>
+        <button type="button" onClick={signOut} className="btn">
+          {dict.logout}
+        </button>
+      </div>
+
+      <div className="hairline mt-4 flex gap-1 overflow-x-auto">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            className={`whitespace-nowrap px-4 py-2 text-sm font-semibold transition-colors ${
+              tab === t.id
+                ? "border-b-2 border-ink text-ink dark:border-neutral-200 dark:text-neutral-100"
+                : "text-neutral-500 hover:text-ink dark:text-neutral-400 dark:hover:text-neutral-200"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "scrape" && (
+        <ScrapePanel
+          logs={logs}
+          onLogsChanged={(l) => setLogs(l)}
+          onScraped={() => {
+            router.refresh();
+          }}
+        />
+      )}
+      {tab === "articles" && (
+        <ArticlesPanel articles={articles} onChanged={setArticles} />
+      )}
+      {tab === "sources" && <SourcesPanel sources={sources} onChanged={setSources} />}
+    </div>
+  );
+}
+
+/* ── Scrape tab ─────────────────────────────────────────────────────────── */
+
+function ScrapePanel({
+  logs,
+  onLogsChanged,
+  onScraped,
+}: {
+  logs: ScrapeLog[];
+  onLogsChanged: (l: ScrapeLog[]) => void;
+  onScraped: () => void;
+}) {
+  const { lang, dict } = useLang();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<ScrapeResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const res = await fetch("/api/admin/scrape", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "scrape failed");
+      setResult(data as ScrapeResult);
+      const logsRes = await fetch("/api/admin/logs");
+      if (logsRes.ok) onLogsChanged((await logsRes.json()).logs ?? []);
+      onScraped();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="mt-6 space-y-6">
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={run} disabled={busy} className="btn btn-primary">
+          {busy ? <RefreshCw size={15} className="animate-spin" /> : <Play size={15} />}
+          {busy ? dict.scraping : dict.runScrape}
+        </button>
+        {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+        {result && !error && <p className="text-sm text-emerald-600 dark:text-emerald-400">{dict.scrapeDone}</p>}
+      </div>
+
+      {result && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Stat label={dict.fetched} value={result.itemsFetched} />
+          <Stat label={dict.filtered} value={result.itemsFiltered} />
+          <Stat label={dict.added} value={result.itemsAdded} />
+          <Stat label={dict.duplicates} value={result.duplicates} />
+        </div>
+      )}
+      {result && result.errors.length > 0 && (
+        <details className="rounded-md border border-neutral-200 p-3 text-sm dark:border-neutral-700">
+          <summary className="cursor-pointer font-semibold">{dict.errors} ({result.errors.length})</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-neutral-600 dark:text-neutral-300">
+            {result.errors.map((e, i) => (
+              <li key={i}>{e}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {result && (
+        <details className="rounded-md border border-neutral-200 p-3 text-sm dark:border-neutral-700">
+          <summary className="cursor-pointer font-semibold">{dict.perSource}</summary>
+          <table className="mt-2 w-full text-left text-xs">
+            <thead>
+              <tr className="text-neutral-500">
+                <th className="py-1 pr-3">Source</th>
+                <th className="py-1 pr-3">{dict.fetched}</th>
+                <th className="py-1 pr-3">{dict.added}</th>
+                <th className="py-1">{dict.errors}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.perSource.map((s, i) => (
+                <tr key={i} className="border-t border-neutral-100 dark:border-neutral-800">
+                  <td className="max-w-[16rem] truncate py-1 pr-3" title={s.name}>{s.name}</td>
+                  <td className="py-1 pr-3">{s.fetched}</td>
+                  <td className="py-1 pr-3">{s.accepted}</td>
+                  <td className="py-1 text-red-600 dark:text-red-400">{s.error ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
+
+      <div>
+        <h2 className="mb-2 font-serif text-lg font-semibold">{dict.scrapeLogs}</h2>
+        {logs.length === 0 ? (
+          <p className="text-sm text-neutral-500">{dict.noLogs}</p>
+        ) : (
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-xs uppercase tracking-wide text-neutral-500">
+                <th className="py-1 pr-3">{dict.lastRun}</th>
+                <th className="py-1 pr-3">Trigger</th>
+                <th className="py-1 pr-3">{dict.fetched}</th>
+                <th className="py-1 pr-3">{dict.filtered}</th>
+                <th className="py-1">{dict.added}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {logs.map((l) => (
+                <tr key={l.id} className="hairline">
+                  <td className="py-2 pr-3">{formatDateTime(l.started_at, lang)}</td>
+                  <td className="py-2 pr-3">{l.triggered_by}</td>
+                  <td className="py-2 pr-3">{l.items_fetched}</td>
+                  <td className="py-2 pr-3">{l.items_filtered}</td>
+                  <td className="py-2">{l.items_added}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-md border border-neutral-200 p-3 dark:border-neutral-700">
+      <p className="text-2xl font-semibold">{value}</p>
+      <p className="text-xs uppercase tracking-wide text-neutral-500">{label}</p>
+    </div>
+  );
+}
+
+/* ── Articles tab ───────────────────────────────────────────────────────── */
+
+function ArticlesPanel({
+  articles,
+  onChanged,
+}: {
+  articles: Article[];
+  onChanged: (a: Article[]) => void;
+}) {
+  const { lang, dict } = useLang();
+  const [editing, setEditing] = useState<Article | null>(null);
+  const [showAdd, setShowAdd] = useState(false);
+  const [filter, setFilter] = useState<"all" | "hidden" | "featured">("all");
+
+  const patch = async (id: string, patchBody: Record<string, unknown>) => {
+    const res = await fetch("/api/admin/articles", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, ...patchBody }),
+    });
+    if (res.ok) {
+      const { article } = await res.json();
+      onChanged(articles.map((a) => (a.id === id ? article : a)));
+    }
+  };
+
+  const visible = articles.filter((a) =>
+    filter === "hidden" ? a.is_hidden : filter === "featured" ? a.is_featured : true
+  );
+
+  return (
+    <section className="mt-6 space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex rounded-md border border-neutral-300 dark:border-neutral-700">
+          {(["all", "featured", "hidden"] as const).map((f, i) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFilter(f)}
+              className={`px-3 py-1.5 text-xs font-semibold capitalize ${
+                i === 0 ? "rounded-l-md" : i === 2 ? "rounded-r-md" : ""
+              } ${filter === f ? "bg-ink text-paper dark:bg-neutral-200 dark:text-charcoal" : "text-neutral-500 dark:text-neutral-400"}`}
+            >
+              {f === "all" ? dict.allLanguages === "All" ? "All" : "Todos" : f === "featured" ? dict.featured : dict.hidden}
+            </button>
+          ))}
+        </div>
+        <button type="button" onClick={() => setShowAdd(true)} className="btn ml-auto">
+          <Plus size={15} /> {dict.addArticle}
+        </button>
+      </div>
+
+      {visible.length === 0 ? (
+        <p className="py-8 text-center text-sm text-neutral-500">{dict.noArticles}</p>
+      ) : (
+        <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
+          {visible.map((a) => (
+            <li key={a.id} className={`py-3 ${a.is_hidden ? "opacity-50" : ""}`}>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+                <span className="font-semibold text-neutral-700 dark:text-neutral-300">{a.source_name}</span>
+                <span className="chip !py-px font-bold">{dict.languageBadge[a.language]}</span>
+                {a.state && <span className="chip">{a.state}</span>}
+                {a.incident_type && <span className="chip">{dict.incidents[a.incident_type]}</span>}
+                {a.is_featured && <span className="chip border-amber-400 text-amber-600">{dict.featured}</span>}
+                {a.is_hidden && <span className="chip border-red-300 text-red-600">{dict.hidden}</span>}
+                <span className="ml-auto">{formatDateTime(a.published_at, lang)}</span>
+              </div>
+              <a
+                href={a.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1 block font-serif text-base font-semibold leading-snug hover:underline"
+              >
+                {a.title}
+              </a>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <ActionBtn onClick={() => patch(a.id, { is_hidden: !a.is_hidden })} icon={a.is_hidden ? <Eye size={13} /> : <EyeOff size={13} />}>
+                  {a.is_hidden ? dict.unhide : dict.hide}
+                </ActionBtn>
+                <ActionBtn onClick={() => patch(a.id, { is_featured: !a.is_featured })} icon={a.is_featured ? <PinOff size={13} /> : <Pin size={13} />}>
+                  {a.is_featured ? dict.unfeature : dict.feature}
+                </ActionBtn>
+                <ActionBtn onClick={() => setEditing(a)}>{dict.edit}</ActionBtn>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {editing && (
+        <EditArticleModal
+          article={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(saved) => {
+            onChanged(articles.map((a) => (a.id === saved.id ? saved : a)));
+            setEditing(null);
+          }}
+        />
+      )}
+      {showAdd && (
+        <AddArticleModal
+          onClose={() => setShowAdd(false)}
+          onAdded={(saved) => {
+            onChanged([saved, ...articles]);
+            setShowAdd(false);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function ActionBtn({
+  children,
+  onClick,
+  icon,
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  icon?: React.ReactNode;
+}) {
+  return (
+    <button type="button" onClick={onClick} className="btn !px-2 !py-1 !text-xs">
+      {icon} {children}
+    </button>
+  );
+}
+
+function EditArticleModal({
+  article,
+  onClose,
+  onSaved,
+}: {
+  article: Article;
+  onClose: () => void;
+  onSaved: (a: Article) => void;
+}) {
+  const { lang, dict } = useLang();
+  const [form, setForm] = useState({
+    title: article.title,
+    url: article.url,
+    source_name: article.source_name,
+    summary: article.summary ?? "",
+    language: article.language,
+    state: article.state ?? "Nacional",
+    incident_type: article.incident_type ?? "general",
+  });
+  const [busy, setBusy] = useState(false);
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+
+  const save = async () => {
+    setBusy(true);
+    const res = await fetch("/api/admin/articles", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: article.id, ...form }),
+    });
+    setBusy(false);
+    if (res.ok) onSaved((await res.json()).article);
+    else onClose();
+  };
+
+  return (
+    <Modal title={dict.edit} onClose={onClose}>
+      <div className="space-y-3">
+        <Field label={dict.fieldTitle}>
+          <input className="input" value={form.title} onChange={(e) => set({ title: e.target.value })} />
+        </Field>
+        <Field label={dict.fieldUrl}>
+          <input className="input" value={form.url} onChange={(e) => set({ url: e.target.value })} />
+        </Field>
+        <Field label={dict.fieldSource}>
+          <input className="input" value={form.source_name} onChange={(e) => set({ source_name: e.target.value })} />
+        </Field>
+        <Field label={dict.summary}>
+          <textarea className="input" rows={3} value={form.summary} onChange={(e) => set({ summary: e.target.value })} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={dict.fieldLanguage}>
+            <select className="input" value={form.language} onChange={(e) => set({ language: e.target.value as Lang })}>
+              <option value="es">ES</option>
+              <option value="en">EN</option>
+            </select>
+          </Field>
+          <Field label={dict.fieldState}>
+            <select className="input" value={form.state} onChange={(e) => set({ state: e.target.value })}>
+              {MEXICAN_STATES.map((s) => (
+                <option key={s.name} value={s.name}>{s.name}</option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <Field label={dict.fieldCategory}>
+          <select
+            className="input"
+            value={form.incident_type}
+            onChange={(e) => set({ incident_type: e.target.value as IncidentType })}
+          >
+            {INCIDENT_TYPES.map((t) => (
+              <option key={t} value={t}>{dict.incidents[t]}</option>
+            ))}
+          </select>
+        </Field>
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="btn">{dict.cancel}</button>
+          <button type="button" onClick={save} disabled={busy} className="btn btn-primary">{dict.save}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function AddArticleModal({
+  onClose,
+  onAdded,
+}: {
+  onClose: () => void;
+  onAdded: (a: Article) => void;
+}) {
+  const { dict } = useLang();
+  const [form, setForm] = useState({
+    title: "",
+    url: "",
+    source_name: "",
+    summary: "",
+    language: "es" as Lang,
+    source_type: "national" as SourceType,
+    is_featured: false,
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    const res = await fetch("/api/admin/articles", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(form),
+    });
+    setBusy(false);
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error ?? "error");
+      return;
+    }
+    onAdded(data.article);
+  };
+
+  return (
+    <Modal title={dict.addArticle} onClose={onClose}>
+      <div className="space-y-3">
+        <Field label={dict.fieldUrl}>
+          <input className="input" placeholder="https://…" value={form.url} onChange={(e) => set({ url: e.target.value })} />
+        </Field>
+        <Field label={dict.fieldTitle}>
+          <input className="input" value={form.title} onChange={(e) => set({ title: e.target.value })} />
+        </Field>
+        <Field label={dict.fieldSource}>
+          <input className="input" value={form.source_name} onChange={(e) => set({ source_name: e.target.value })} />
+        </Field>
+        <Field label={dict.summary}>
+          <textarea className="input" rows={2} value={form.summary} onChange={(e) => set({ summary: e.target.value })} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={dict.fieldLanguage}>
+            <select className="input" value={form.language} onChange={(e) => set({ language: e.target.value as Lang })}>
+              <option value="es">ES</option>
+              <option value="en">EN</option>
+            </select>
+          </Field>
+          <Field label={dict.sourceType}>
+            <select className="input" value={form.source_type} onChange={(e) => set({ source_type: e.target.value as SourceType })}>
+              {SOURCE_TYPES.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={form.is_featured} onChange={(e) => set({ is_featured: e.target.checked })} />
+          {dict.featured}
+        </label>
+        {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="btn">{dict.cancel}</button>
+          <button type="button" onClick={save} disabled={busy || !form.url || !form.title} className="btn btn-primary">
+            {busy ? dict.loading : dict.save}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/* ── Sources tab ────────────────────────────────────────────────────────── */
+
+function SourcesPanel({
+  sources,
+  onChanged,
+}: {
+  sources: Source[];
+  onChanged: (s: Source[]) => void;
+}) {
+  const { lang, dict } = useLang();
+  const [showAdd, setShowAdd] = useState(false);
+
+  const toggle = async (s: Source) => {
+    const res = await fetch("/api/admin/sources", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: s.id, active: !s.active }),
+    });
+    if (res.ok) {
+      const { source } = await res.json();
+      onChanged(sources.map((x) => (x.id === s.id ? source : x)));
+    }
+  };
+
+  return (
+    <section className="mt-6 space-y-4">
+      <div className="flex justify-end">
+        <button type="button" onClick={() => setShowAdd(true)} className="btn">
+          <Plus size={15} /> {dict.addSource}
+        </button>
+      </div>
+      {sources.length === 0 ? (
+        <p className="py-8 text-center text-sm text-neutral-500">{dict.noSources}</p>
+      ) : (
+        <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
+          {sources.map((s) => (
+            <li key={s.id} className={`flex flex-wrap items-center gap-3 py-3 ${s.active ? "" : "opacity-50"}`}>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{s.name}</p>
+                <p className="truncate text-xs text-neutral-500">{s.url}</p>
+                <p className="mt-0.5 text-xs text-neutral-400">
+                  {s.type} · {s.language.toUpperCase()} ·{" "}
+                  {dict.lastRun}: {s.last_scraped_at ? formatDateTime(s.last_scraped_at, lang) : dict.never}
+                </p>
+              </div>
+              <span className={`chip ${s.active ? "border-emerald-400 text-emerald-600" : ""}`}>
+                {s.active ? dict.active : dict.inactive}
+              </span>
+              <ActionBtn onClick={() => toggle(s)}>{dict.toggleActive}</ActionBtn>
+            </li>
+          ))}
+        </ul>
+      )}
+      {showAdd && <AddSourceModal onClose={() => setShowAdd(false)} onAdded={(s) => { onChanged([...sources, s]); setShowAdd(false); }} />}
+    </section>
+  );
+}
+
+function AddSourceModal({
+  onClose,
+  onAdded,
+}: {
+  onClose: () => void;
+  onAdded: (s: Source) => void;
+}) {
+  const { dict } = useLang();
+  const [form, setForm] = useState({ name: "", url: "", type: "national" as SourceType, language: "es" as Lang });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    const res = await fetch("/api/admin/sources", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(form),
+    });
+    setBusy(false);
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error ?? "error");
+      return;
+    }
+    onAdded(data.source);
+  };
+
+  return (
+    <Modal title={dict.addSource} onClose={onClose}>
+      <div className="space-y-3">
+        <Field label={dict.fieldSource}>
+          <input className="input" value={form.name} onChange={(e) => set({ name: e.target.value })} />
+        </Field>
+        <Field label={dict.sourceUrl}>
+          <input className="input" placeholder="https://…/feed/" value={form.url} onChange={(e) => set({ url: e.target.value })} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={dict.sourceType}>
+            <select className="input" value={form.type} onChange={(e) => set({ type: e.target.value as SourceType })}>
+              {SOURCE_TYPES.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label={dict.fieldLanguage}>
+            <select className="input" value={form.language} onChange={(e) => set({ language: e.target.value as Lang })}>
+              <option value="es">ES</option>
+              <option value="en">EN</option>
+            </select>
+          </Field>
+        </div>
+        {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="btn">{dict.cancel}</button>
+          <button type="button" onClick={save} disabled={busy || !form.name || !form.url} className="btn btn-primary">
+            {busy ? dict.loading : dict.save}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/* ── Shared modal / field ───────────────────────────────────────────────── */
+
+function Modal({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [onClose]);
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={onClose}
+    >
+      <div
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-neutral-200 bg-paper p-6 shadow-xl dark:border-neutral-700 dark:bg-charcoal"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="font-serif text-xl font-semibold">{title}</h2>
+          <button type="button" onClick={onClose} className="btn !px-2" aria-label="close">
+            <X size={16} />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <span className="label">{label}</span>
+      {children}
+    </div>
+  );
+}

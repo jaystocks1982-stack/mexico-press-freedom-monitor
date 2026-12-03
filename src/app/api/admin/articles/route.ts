@@ -1,0 +1,97 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { isAdminSession } from "@/lib/supabase/server";
+import { normalizeUrl } from "@/lib/scraper/normalize";
+import { detectIncidentType, detectState } from "@/lib/scraper/tags";
+import type { IncidentType, Lang, SourceType } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+
+const SOURCE_TYPES: SourceType[] = [
+  "watchdog",
+  "national",
+  "regional",
+  "international",
+  "aggregator",
+];
+
+/** POST: manually add a custom breaking-news link. */
+export async function POST(request: NextRequest) {
+  if (!(await isAdminSession())) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const body = await request.json();
+  const url = normalizeUrl(String(body.url ?? ""));
+  const title = String(body.title ?? "").trim();
+  if (!url || !title) {
+    return NextResponse.json({ error: "url and title are required" }, { status: 400 });
+  }
+  const language: Lang = body.language === "en" ? "en" : "es";
+  const sourceType = SOURCE_TYPES.includes(body.source_type) ? body.source_type : "national";
+  const haystack = `${title} ${body.summary ?? ""} ${url}`;
+  const publishedAt = body.published_at
+    ? new Date(body.published_at).toISOString()
+    : new Date().toISOString();
+
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("articles")
+    .insert({
+      title,
+      url,
+      source_name: String(body.source_name ?? "Manual").trim() || "Manual",
+      source_type: sourceType,
+      language,
+      published_at: publishedAt,
+      summary: body.summary ? String(body.summary) : null,
+      state: body.state ? String(body.state) : detectState(haystack),
+      incident_type: body.incident_type ? String(body.incident_type) : detectIncidentType(haystack),
+      is_featured: !!body.is_featured,
+      is_hidden: false,
+    })
+    .select()
+    .single();
+
+  if (error) {
+    const status = error.code === "23505" ? 409 : 500;
+    return NextResponse.json({ error: error.message }, { status });
+  }
+  return NextResponse.json({ ok: true, article: data }, { status: 201 });
+}
+
+/** PATCH: edit metadata / hide / feature an article. */
+export async function PATCH(request: NextRequest) {
+  if (!(await isAdminSession())) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const body = await request.json();
+  const id = String(body.id ?? "");
+  if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
+
+  const updates: Record<string, unknown> = {};
+  if (typeof body.title === "string") updates.title = body.title.trim();
+  if (typeof body.summary === "string") updates.summary = body.summary;
+  if (typeof body.source_name === "string") updates.source_name = body.source_name.trim();
+  if (typeof body.is_hidden === "boolean") updates.is_hidden = body.is_hidden;
+  if (typeof body.is_featured === "boolean") updates.is_featured = body.is_featured;
+  if (typeof body.state === "string") updates.state = body.state;
+  if (typeof body.incident_type === "string" && body.incident_type) {
+    updates.incident_type = body.incident_type as IncidentType;
+  }
+  if (body.language === "en" || body.language === "es") updates.language = body.language;
+  if (typeof body.url === "string") {
+    const normalized = normalizeUrl(body.url);
+    if (normalized) updates.url = normalized;
+  }
+
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("articles")
+    .update(updates)
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ ok: true, article: data });
+}

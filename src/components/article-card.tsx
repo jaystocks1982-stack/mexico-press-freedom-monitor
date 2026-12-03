@@ -1,0 +1,116 @@
+"use client";
+
+import { useState } from "react";
+import { ChevronDown, ChevronUp, ExternalLink, Pin } from "lucide-react";
+import type { Article } from "@/lib/types";
+import { useLang } from "./providers";
+import { cn, formatDateTime, relativeTime } from "@/lib/utils";
+
+const INCIDENT_STYLES: Record<string, string> = {
+  killing: "border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300",
+  violence_attack:
+    "border-orange-300 bg-orange-50 text-orange-700 dark:border-orange-900 dark:bg-orange-950 dark:text-orange-300",
+  judicial_harassment:
+    "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300",
+  censorship_surveillance:
+    "border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-900 dark:bg-violet-950 dark:text-violet-300",
+  policy_protection:
+    "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300",
+  general: "",
+};
+
+export function ArticleCard({ article }: { article: Article }) {
+  const { lang, dict } = useLang();
+  const [expanded, setExpanded] = useState(false);
+  const [imgOk, setImgOk] = useState(true);
+
+  const incident = article.incident_type ?? "general";
+  const incidentLabel = dict.incidents[incident];
+  const langBadge = dict.languageBadge[article.language];
+
+  return (
+    <article className="hairline py-5 first:pt-0">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+        <span className="font-semibold uppercase tracking-wide text-neutral-700 dark:text-neutral-300">
+          {article.source_name}
+        </span>
+        <span aria-hidden>·</span>
+        <time dateTime={article.published_at} title={formatDateTime(article.published_at, lang)}>
+          {relativeTime(article.published_at, lang)}
+        </time>
+        <span
+          className="chip !py-px font-bold"
+          title={article.language === "en" ? "English article" : "Artículo en español"}
+        >
+          {langBadge}
+        </span>
+        {article.state && (
+          <span className="chip">{article.state === "Nacional" ? dict.stateNacional : article.state}</span>
+        )}
+        <span className={cn("chip border", INCIDENT_STYLES[incident])}>{incidentLabel}</span>
+        {article.is_featured && (
+          <span className="chip border-amber-400 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-300">
+            <Pin size={10} /> {dict.featured}
+          </span>
+        )}
+      </div>
+
+      <div className="mt-2 flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="font-serif text-lg font-semibold leading-snug sm:text-xl">
+            <a
+              href={article.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline-offset-4 hover:underline"
+            >
+              {article.title}
+            </a>{" "}
+            <ExternalLink size={14} className="inline text-neutral-400" aria-hidden />
+          </h2>
+
+          {article.summary && (
+            <div className="mt-1.5">
+              <p
+                className={cn(
+                  "text-sm leading-relaxed text-neutral-600 dark:text-neutral-300",
+                  !expanded && "line-clamp-2"
+                )}
+              >
+                {article.summary}
+              </p>
+              <button
+                type="button"
+                onClick={() => setExpanded((v) => !v)}
+                className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-neutral-500 hover:text-ink dark:hover:text-neutral-200"
+              >
+                {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                {dict.summary}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {article.image_url && imgOk && (
+          <a
+            href={article.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            tabIndex={-1}
+            aria-hidden
+            className="block h-24 w-24 shrink-0 overflow-hidden rounded border border-neutral-200 dark:border-neutral-700 sm:h-24 sm:w-32"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={article.image_url}
+              alt=""
+              loading="lazy"
+              onError={() => setImgOk(false)}
+              className="h-full w-full object-cover"
+            />
+          </a>
+        )}
+      </div>
+    </article>
+  );
+}

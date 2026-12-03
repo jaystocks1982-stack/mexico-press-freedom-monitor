@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    @apply scroll-smooth;
+  }
+  body {
+    @apply bg-paper text-ink dark:bg-charcoal dark:text-neutral-200;
+  }
+  ::selection {
+    @apply bg-ink text-paper dark:bg-neutral-200 dark:text-charcoal;
+  }
+}
+
+@layer components {
+  .hairline {
+    @apply border-b border-neutral-200 dark:border-neutral-800;
+  }
+  .hairline-t {
+    @apply border-t border-neutral-200 dark:border-neutral-800;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border border-neutral-300 px-2 py-0.5 text-[11px] font-medium uppercase tracking-wide text-neutral-600 dark:border-neutral-700 dark:text-neutral-400;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-ink transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800;
+  }
+  .btn-primary {
+    @apply border-ink bg-ink text-paper hover:bg-neutral-800 dark:border-neutral-200 dark:bg-neutral-200 dark:text-charcoal dark:hover:bg-white;
+  }
+  .input {
+    @apply w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-ink placeholder:text-neutral-400 focus:border-ink focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-neutral-400;
+  }
+  .label {
+    @apply mb-1 block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400;
+  }
+}

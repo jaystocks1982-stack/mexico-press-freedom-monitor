@@ -1,0 +1,174 @@
+import { MEXICAN_STATES } from "./tags";
+import { stripAccents } from "../utils";
+
+/**
+ * Strict relevance classifier.
+ *
+ * An article is accepted only when ALL of the following hold, evaluated on the
+ * TITLE + MAIN SUMMARY only (never the URL, feed title or boilerplate):
+ *
+ *   1. MEXICO (strict, no exceptions by source): an explicit Mexico
+ *      geographic anchor — "México/Mexico/mexicano(a)/mexican", any of the 32
+ *      federal entities, major Mexican cities, or Mexican press/government
+ *      entities (FGR, FEADLE, Mecanismo de Protección, INAI, Artículo 19
+ *      México…) — appears in the title or summary. Coming from CPJ, RSF or a
+ *      Mexican outlet does NOT imply Mexico.
+ *   2. PRESS: a press/journalist anchor term is present.
+ *   3. SIGNAL: an incident anchor in proximity to a press anchor, a known
+ *      watchdog, or a press-freedom phrase.
+ *   4. GEOGRAPHIC SANITY: a headline primarily anchored to another country
+ *      (Nigeria, Colombia, Gaza…) with no Mexico anchor in the headline is
+ *      rejected outright.
+ *
+ * Sports / entertainment noise is excluded unless strong violence on press is
+ * present.
+ */
+
+const PRESS_ANCHORS =
+  /periodista(s)?|periodismo|reportero(a?s)?|comunicador(a|es|as)|fotoperiodista(s)?|fotógraf(o|a) de prensa|corresponsal(es)?|camarógraf(o|a)|medio(s)? de comunicación|medio(s)? digital(es)?|sitio(s)? de noticias|portal(es)? de noticias|prensa|libertad de (prensa|expresión)|press freedom|freedom of (the )?press|journalist(s)?|journalism|reporter(s)?|news outlet(s)?|media outlet(s)?|the press|correspondent(s)?|cameraman|photojournalist(s)?|newsroom(s)?|columnist(s)?/i;
+
+const INCIDENT_ANCHORS =
+  /ataque(s)?|agredi|agresión|amenaz|asesin|asesinat|mataron|homicidio|desaparici|secuestr|herido|balead|tirote|golpiz|hostig|acoso|demanda|denuncia|querella|citatorio|orden de aprehensi|allanamiento|cateo|expuls|desplazad|censura|censurad|autocensura|self-censorship|guardar silencio|silenciad|bloque(o|aron)|espionaje|pegasus|vigilancia|spyware|surveillance|dado de baja|attacked|assaulted|threaten|killed|murdered|slain|kidnapped|abducted|disappeared|beaten|shot|stabbed|raided|censored|blocked|sued|prosecut|harass|silenced/i;
+
+const WATCHDOG_ANCHORS =
+  /art[íi]culo ?19|article ?19|cpj|committee to protect journalists|rsf|reporteros sin fronteras|reporters without borders|propuesta c[íi]vica|cimac|mecanismo de protecci|protección a periodistas|ifj|international federation of journalists/i;
+
+const PRESS_FREEDOM_PHRASES =
+  /libertad de (prensa|expresión)|press freedom|freedom of (the )?press|derecho a informar|right to inform/i;
+
+/** Mexican government / press institutions that imply Mexico. */
+const MEXICO_ENTITIES =
+  "fgr|feadle|mecanismo de proteccion|inai|fiscalia general|congreso de la union|suprema corte|palacio nacional|articulo 19 mexico|articulo 19 oficina|secretaria de gobernacion|ejecutivo federal|presidencia de mexico|senado de la republica|camara de diputados|cencos|propuesta civica";
+
+const MEXICO_BASE = [
+  "méxico",
+  "mexico",
+  "mexican",
+  "mexicano",
+  "mexicana",
+  "mexicanos",
+  "mexicanas",
+  "cdmx",
+  "ciudad de méxico",
+];
+
+const MEXICO_ANCHORS = (() => {
+  const states = MEXICAN_STATES.flatMap((s) => s.aliases);
+  const all = [...MEXICO_BASE, ...states].map((a) => stripAccents(a));
+  const escaped = all
+    .map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|");
+  const entities = MEXICO_ENTITIES.replace(/ /g, "\\s+");
+  return new RegExp(
+    `(^|[^a-z])(?:${escaped}|${entities})([^a-z]|$)`,
+    "i"
+  );
+})();
+
+/** Countries whose presence in a headline signals a non-Mexico story. */
+const FOREIGN_COUNTRIES = (() => {
+  const names = [
+    "nigeria", "colombia", "venezuela", "gaza", "israel", "palestin", "ukraine",
+    "russia", "peru", "ecuador", "brazil", "brasil", "argentina", "guatemala",
+    "honduras", "el salvador", "nicaragua", "cuba", "haiti", "chile", "bolivia",
+    "costa rica", "panama", "dominican republic", "canada", "china", "iran",
+    "syria", "yemen", "lebanon", "egypt", "india", "sudan", "united states",
+    "usa", "u.s.", "britain", "france", "germany", "spain",
+    "nigerian", "colombian", "venezuelan", "ukrainian", "russian", "peruvian",
+    "brazilian", "argentine", "guatemalan", "honduran", "salvadoran", "cuban",
+    "haitian", "chilean",
+  ];
+  const escaped = names
+    .map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|");
+  return new RegExp(`(^|[^a-z])(?:${escaped})([^a-z]|$)`, "i");
+})();
+
+/** Wrap alternatives with letter boundaries so "america" doesn't match "interamericana". */
+function bounded(alternation: string): RegExp {
+  return new RegExp(`(^|[^a-zñáéíóúü])(?:${alternation})([^a-zñáéíóúü]|$)`, "i");
+}
+
+const NOISE_PATTERNS: Array<{ re: RegExp; label: string }> = [
+  { re: bounded("jugador(es)?|partido|futbol|liga mx|champions league|clasico|chivas|santos laguna|seleccion mexicana|seleccion nacional|boxeador|boxeo|mma|nba|nfl|mlb|tenis|formula 1|gran premio"), label: "sports" },
+  { re: bounded("actor|actriz|cantante|telenovela|pelicula|grammy|oscar|concierto|netflix|hollywood"), label: "entertainment" },
+  { re: bounded("receta|cocina|chef|restaurante|gastronom"), label: "lifestyle" },
+  { re: bounded("turismo|hotel|viaje|playa|turista|vacaciones"), label: "travel" },
+];
+
+const STRONG_VIOLENCE =
+  /asesin|asesinat|mataron|homicidio|killed|murdered|slain|shot dead|beheaded|agredi|atacaron|secuestr|desapareci|attacked|assaulted|kidnapped|abducted|disappeared/i;
+
+export interface RelevanceVerdict {
+  relevant: boolean;
+  score: number;
+  reasons: string[];
+}
+
+const PROXIMITY_WINDOW = 90; // chars around a press anchor where an incident must appear
+
+/** Reporting verbs: "según informaron periodistas…" is incidental, not a signal. */
+const REPORTING_VERBS =
+  /informaron|según|de acuerdo con|dijeron|señalaron|reportaron|explicaron|contaron|aseguraron|indicaron/i;
+
+function anchorProximity(text: string): boolean {
+  const matches = text.matchAll(new RegExp(PRESS_ANCHORS.source, "gi"));
+  for (const m of matches) {
+    const idx = m.index ?? 0;
+    const preceding = text.slice(Math.max(0, idx - 60), idx);
+    if (REPORTING_VERBS.test(preceding)) continue;
+    const start = Math.max(0, idx - PROXIMITY_WINDOW);
+    const end = Math.min(text.length, idx + PROXIMITY_WINDOW + m[0].length);
+    if (INCIDENT_ANCHORS.test(text.slice(start, end))) return true;
+  }
+  return false;
+}
+
+/**
+ * Assess an article using ONLY its title and main summary.
+ * The URL is deliberately not consulted.
+ */
+export function assessRelevance(title: string, summary: string): RelevanceVerdict {
+  const titleNorm = stripAccents(title).toLowerCase();
+  const text = `${title} ${summary ?? ""}`;
+  const normText = stripAccents(text).toLowerCase();
+  const reasons: string[] = [];
+  let score = 0;
+
+  // 1. strict Mexico anchor in title or summary
+  const mexico = MEXICO_ANCHORS.test(normText);
+  const mexicoInTitle = MEXICO_ANCHORS.test(titleNorm);
+  if (mexico) score += 2; else reasons.push("no-mexico");
+
+  // 4. foreign-anchored headline without a Mexico anchor in the headline
+  const foreignInTitle = FOREIGN_COUNTRIES.test(titleNorm);
+  if (foreignInTitle && !mexicoInTitle) {
+    return { relevant: false, score: -1, reasons: ["foreign-anchored", ...reasons] };
+  }
+
+  // 2. press anchor
+  const press = PRESS_ANCHORS.test(text);
+  if (press) score += 2; else reasons.push("no-press-anchor");
+
+  // 3. incident signal
+  const proximity = anchorProximity(text);
+  const watchdog = WATCHDOG_ANCHORS.test(text);
+  const pressFreedomPhrase = PRESS_FREEDOM_PHRASES.test(text);
+  if (proximity) score += 3;
+  if (watchdog) score += 3;
+  if (pressFreedomPhrase) score += 2;
+  if (!proximity && !watchdog && !pressFreedomPhrase) reasons.push("no-signal");
+
+  // Noise exclusion: sports/entertainment/etc. unless strong violence on press.
+  const noise = NOISE_PATTERNS.find((n) => n.re.test(text));
+  if (noise) {
+    if (!(press && STRONG_VIOLENCE.test(text) && (proximity || watchdog))) {
+      reasons.push(`noise:${noise.label}`);
+      return { relevant: false, score: -1, reasons };
+    }
+  }
+
+  const relevant = mexico && press && (proximity || watchdog || pressFreedomPhrase);
+  if (!relevant && reasons.length === 0) reasons.push("below-threshold");
+  return { relevant, score, reasons };
+}
