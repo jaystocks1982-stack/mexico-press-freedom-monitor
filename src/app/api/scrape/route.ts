@@ -35,7 +35,8 @@ async function handle(request: NextRequest) {
     const result = await runScrape(supabase, {
       triggeredBy: bearerOk ? "cron" : "admin",
     });
-    return NextResponse.json({ ok: true, ...result });
+    // result.ok is true here; partial flags early time-budget cutoffs
+    return NextResponse.json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ ok: false, error: message }, { status: 500 });

@@ -64,6 +64,9 @@ export interface AlertSubscription {
 }
 
 export interface ScrapeResult {
+  ok: boolean;
+  /** true when the 45s soft time budget stopped new feed batches early */
+  partial?: boolean;
   itemsFetched: number;
   itemsFiltered: number;
   itemsAdded: number;

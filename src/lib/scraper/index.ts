@@ -3,8 +3,6 @@ import type { Article, Lang, ScrapeResult, SourceType } from "../types";
 import { BUILTIN_FEEDS, LEGACY_BLOCKED_URLS, googleNewsTargets, type FeedTarget } from "./feeds";
 import {
   cleanGoogleTitle,
-  extractPageImage,
-  mapPool,
   parseFeed,
   publisherFromGoogleTitle,
   publisherFromUrl,
@@ -22,8 +20,11 @@ import {
 import { assessRelevance } from "./relevance";
 import { detectIncidentType, detectLanguage, detectState } from "./tags";
 
-const PER_SOURCE_TIMEOUT_MS = 15000;
-const CONCURRENCY = 5;
+// Tuned for Vercel Hobby's 60s hard limit: 5s per-feed abort, batches of 12,
+// and a 45s soft time budget after which we upsert what we have and return.
+const PER_SOURCE_TIMEOUT_MS = 5000;
+const BATCH_SIZE = 12;
+const TIME_BUDGET_MS = 45000;
 const MAX_AGE_DAYS = 120;
 const INSERT_CHUNK = 100;
 
@@ -111,22 +112,27 @@ async function loadFeedTargets(supabase: SupabaseClient): Promise<FeedTarget[]> 
 
 async function candidateFromItem(
   item: RawFeedItem,
-  target: FeedTarget
+  target: FeedTarget,
+  resolveRedirects: boolean
 ): Promise<Candidate | null> {
   let url = item.link;
   // Publisher attribution: for site-scoped Google News feeds the configured
   // outlet name wins; otherwise use the RSS <source> tag, the title suffix,
-  // or the resolved og:site_name — never a bare "Google News" label.
+  // or the publisher derived from the URL — never a bare "Google News" label.
   let sourceName =
     target.aggregator === true
       ? target.publisher ??
         item.sourceTitle ??
         publisherFromGoogleTitle(item.title) ??
+        (isGoogleNewsUrl(url) ? null : publisherFromUrl(url)) ??
         target.name
       : target.name;
 
-  if (isGoogleNewsUrl(url)) {
-    const resolved = await resolveGoogleNewsRedirect(url);
+  // Resolving Google News redirect wrappers costs one HTTP request per item;
+  // skip it on automated runs (title-based dedup already collapses the wrapper
+  // duplicates, and the news.google.com link still opens the story).
+  if (resolveRedirects && isGoogleNewsUrl(url)) {
+    const resolved = await resolveGoogleNewsRedirect(url, 4000);
     if (resolved.canonicalUrl) url = resolved.canonicalUrl;
     if (!target.publisher && (!sourceName || sourceName.startsWith("Google News"))) {
       sourceName =
@@ -181,21 +187,26 @@ async function candidateFromItem(
  */
 export async function runScrape(
   supabase: SupabaseClient,
-  opts: { triggeredBy?: string } = {}
+  opts: { triggeredBy?: string; resolveRedirects?: boolean } = {}
 ): Promise<ScrapeResult> {
   const triggeredBy = opts.triggeredBy ?? "cron";
+  const resolveRedirects = opts.resolveRedirects ?? false;
   const startedAt = new Date();
+  const t0 = Date.now();
 
   const dbSources = await loadFeedTargets(supabase);
-  const targets: FeedTarget[] = [...dbSources, ...googleNewsTargets()];
+  // Generic Google News queries first: they are the most productive, so a
+  // time-budget cutoff still leaves the richest coverage scraped.
+  const targets: FeedTarget[] = [...googleNewsTargets(), ...dbSources];
 
   const perSource: ScrapeResult["perSource"] = [];
   const candidates: Candidate[] = [];
   let fetched = 0;
   let filtered = 0;
   const errors: string[] = [];
+  let partial = false;
 
-  await mapPool(targets, CONCURRENCY, async (target) => {
+  const processTarget = async (target: FeedTarget) => {
     const entry: ScrapeResult["perSource"][number] = {
       name: target.name,
       fetched: 0,
@@ -208,7 +219,7 @@ export async function runScrape(
       fetched += feed.items.length;
       for (const item of feed.items) {
         try {
-          const c = await candidateFromItem(item, target);
+          const c = await candidateFromItem(item, target, resolveRedirects);
           if (c) {
             candidates.push(c);
             entry.accepted += 1;
@@ -228,7 +239,20 @@ export async function runScrape(
       entry.error = err instanceof Error ? err.message : String(err);
       errors.push(`${target.name}: ${entry.error}`);
     }
-  });
+  };
+
+  // Batched parallel fetching: 12 feeds at a time via Promise.allSettled, so
+  // one slow outlet only costs its own 5s abort. The 45s soft budget stops new
+  // batches so the function always finishes well under Vercel's 60s hard cap.
+  for (let i = 0; i < targets.length; i += BATCH_SIZE) {
+    if (Date.now() - t0 > TIME_BUDGET_MS) {
+      partial = true;
+      break;
+    }
+    await Promise.allSettled(
+      targets.slice(i, i + BATCH_SIZE).map((t) => processTarget(t))
+    );
+  }
 
   // Dedupe within the batch by normalized URL (first wins).
   const seen = new Set<string>();
@@ -277,14 +301,8 @@ export async function runScrape(
   }
   const titleDeduped = deduped;
 
-  // RSS items often carry no image — resolve a thumbnail from the final URL
-  // (canonical publisher page, or the Google News page's og:image proxy) for
-  // accepted articles that lack one.
-  await mapPool(titleDeduped, 6, async (c) => {
-    if (!c.image_url) {
-      c.image_url = await extractPageImage(c.url);
-    }
-  });
+  // Thumbnails come straight from the RSS XML (media:content / media:thumbnail
+  // / enclosure / first <img>) — no per-article page fetches during cron runs.
 
   let added = 0;
   const duplicates =
@@ -322,6 +340,8 @@ export async function runScrape(
 
   const finishedAt = new Date();
   const result: ScrapeResult = {
+    ok: true,
+    partial,
     itemsFetched: fetched,
     itemsFiltered: filtered,
     itemsAdded: added,
@@ -337,7 +357,7 @@ export async function runScrape(
     items_fetched: fetched,
     items_filtered: filtered,
     items_added: added,
-    details: { duplicates, errors, perSource },
+    details: { duplicates, errors, perSource, partial },
   });
 
   return result;

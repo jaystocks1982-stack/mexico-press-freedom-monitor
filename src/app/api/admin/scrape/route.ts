@@ -14,7 +14,7 @@ export async function POST() {
   try {
     const supabase = createAdminClient();
     const result = await runScrape(supabase, { triggeredBy: "admin" });
-    return NextResponse.json({ ok: true, ...result });
+    return NextResponse.json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
