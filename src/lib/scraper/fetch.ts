@@ -30,7 +30,7 @@ const parser = new Parser({
   },
 });
 
-const UA =
+export const UA =
   "Mozilla/5.0 (compatible; MexicoPressFreedomMonitor/1.0; +https://example.org/bot)";
 
 /** Fetch text with a hard timeout; throws on failure. */

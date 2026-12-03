@@ -3,12 +3,13 @@ import type { Article, Lang, ScrapeResult, SourceType } from "../types";
 import { BUILTIN_FEEDS, LEGACY_BLOCKED_URLS, googleNewsTargets, type FeedTarget } from "./feeds";
 import {
   cleanGoogleTitle,
+  mapPool,
   parseFeed,
   publisherFromGoogleTitle,
   publisherFromUrl,
-  resolveGoogleNewsRedirect,
   type RawFeedItem,
 } from "./fetch";
+import { resolveArticleUrl } from "../decodeGoogleNewsUrl";
 import {
   isGoogleNewsUrl,
   normalizeTitle,
@@ -112,14 +113,13 @@ async function loadFeedTargets(supabase: SupabaseClient): Promise<FeedTarget[]> 
 
 async function candidateFromItem(
   item: RawFeedItem,
-  target: FeedTarget,
-  resolveRedirects: boolean
+  target: FeedTarget
 ): Promise<Candidate | null> {
-  let url = item.link;
+  const url = item.link;
   // Publisher attribution: for site-scoped Google News feeds the configured
   // outlet name wins; otherwise use the RSS <source> tag, the title suffix,
   // or the publisher derived from the URL — never a bare "Google News" label.
-  let sourceName =
+  const sourceName =
     target.aggregator === true
       ? target.publisher ??
         item.sourceTitle ??
@@ -127,22 +127,6 @@ async function candidateFromItem(
         (isGoogleNewsUrl(url) ? null : publisherFromUrl(url)) ??
         target.name
       : target.name;
-
-  // Resolving Google News redirect wrappers costs one HTTP request per item;
-  // skip it on automated runs (title-based dedup already collapses the wrapper
-  // duplicates, and the news.google.com link still opens the story).
-  if (resolveRedirects && isGoogleNewsUrl(url)) {
-    const resolved = await resolveGoogleNewsRedirect(url, 4000);
-    if (resolved.canonicalUrl) url = resolved.canonicalUrl;
-    if (!target.publisher && (!sourceName || sourceName.startsWith("Google News"))) {
-      sourceName =
-        item.sourceTitle ??
-        publisherFromGoogleTitle(item.title) ??
-        resolved.publisherName ??
-        publisherFromUrl(url) ??
-        sourceName;
-    }
-  }
 
   const normalized = normalizeUrl(url);
   if (!normalized) return null;
@@ -187,10 +171,9 @@ async function candidateFromItem(
  */
 export async function runScrape(
   supabase: SupabaseClient,
-  opts: { triggeredBy?: string; resolveRedirects?: boolean } = {}
+  opts: { triggeredBy?: string } = {}
 ): Promise<ScrapeResult> {
   const triggeredBy = opts.triggeredBy ?? "cron";
-  const resolveRedirects = opts.resolveRedirects ?? false;
   const startedAt = new Date();
   const t0 = Date.now();
 
@@ -219,7 +202,7 @@ export async function runScrape(
       fetched += feed.items.length;
       for (const item of feed.items) {
         try {
-          const c = await candidateFromItem(item, target, resolveRedirects);
+          const c = await candidateFromItem(item, target);
           if (c) {
             candidates.push(c);
             entry.accepted += 1;
@@ -301,14 +284,37 @@ export async function runScrape(
   }
   const titleDeduped = deduped;
 
+  // Resolve Google News wrapper URLs to the direct publisher article URL so
+  // visitors never hit Google's "automated queries" block. Paced and
+  // budget-guarded; then deduplicate again by the resolved canonical URL.
+  const RESOLVE_BUDGET_MS = 40000;
+  await mapPool(titleDeduped, 8, async (c) => {
+    if (!isGoogleNewsUrl(c.url)) return;
+    if (Date.now() - t0 > RESOLVE_BUDGET_MS) return; // leave wrapper URL; backfill later
+    try {
+      const resolved = await resolveArticleUrl(c.url);
+      if (resolved && resolved !== c.url) c.url = normalizeUrl(resolved) ?? resolved;
+    } catch {
+      /* keep wrapper URL */
+    }
+  });
+  const seenResolved = new Set<string>();
+  const finalList = titleDeduped.filter((c) => {
+    if (seenResolved.has(c.url)) return false;
+    seenResolved.add(c.url);
+    return true;
+  });
+
   // Thumbnails come straight from the RSS XML (media:content / media:thumbnail
   // / enclosure / first <img>) — no per-article page fetches during cron runs.
 
   let added = 0;
   const duplicates =
-    Math.max(0, candidates.length - unique.length) + titleDupes;
-  for (let i = 0; i < titleDeduped.length; i += INSERT_CHUNK) {
-    const slice = titleDeduped.slice(i, i + INSERT_CHUNK);
+    Math.max(0, candidates.length - unique.length) +
+    titleDupes +
+    (titleDeduped.length - finalList.length);
+  for (let i = 0; i < finalList.length; i += INSERT_CHUNK) {
+    const slice = finalList.slice(i, i + INSERT_CHUNK);
     const withImage = slice.map(
       (c): ArticleInsert => ({ ...c, is_featured: false, is_hidden: false })
     );
