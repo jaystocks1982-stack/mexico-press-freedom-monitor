@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isValidEmail } from "@/lib/utils";
 import { confirmationEmail, getResend, unsubscribeUrl, type SubLang } from "@/lib/email";
@@ -29,7 +28,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid email" }, { status: 400 });
   }
 
-  const supabase = await createServerSupabaseClient();
+  // server-only write: the public unsubscribe RLS policy only permits
+  // deactivation, so (re)subscription must go through the secret client
+  const supabase = createAdminClient();
   const { error } = await supabase
     .from("alert_subscriptions")
     .upsert(
