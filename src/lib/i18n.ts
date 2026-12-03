@@ -48,7 +48,7 @@ const en = {
       submit: "Subscribe",
       success: "You're on the list. Watch your inbox.",
       error: "Please enter a valid email address.",
-      note: "Email delivery is being finalized — your address is stored securely and alerts start in the next phase.",
+      note: "You'll receive a confirmation email upon subscribing. Unsubscribe anytime.",
       close: "Close",
     },
     footer:
@@ -178,7 +178,7 @@ const es: typeof en = {
       submit: "Suscribirme",
       success: "Ya estás en la lista. Revisa tu correo.",
       error: "Ingresa un correo válido.",
-      note: "El envío de correos se habilitará en la siguiente fase; tu dirección se guarda de forma segura.",
+      note: "Recibirás un correo de confirmación al suscribirte. Puedes cancelar en cualquier momento.",
       close: "Cerrar",
     },
     footer:

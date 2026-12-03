@@ -18,6 +18,7 @@ export function SubscribeModal({
   const [email, setEmail] = useState("");
   const [alertLang, setAlertLang] = useState<Lang | "all">(lang);
   const [status, setStatus] = useState<"idle" | "saving" | "done" | "error">("idle");
+  const [serverError, setServerError] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => setMounted(true), []);
@@ -46,7 +47,10 @@ export function SubscribeModal({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isValidEmail(email)) {
+    const cleanEmail = email.trim().toLowerCase();
+    setEmail(cleanEmail);
+    setServerError(null);
+    if (!isValidEmail(cleanEmail)) {
       setStatus("error");
       return;
     }
@@ -55,9 +59,20 @@ export function SubscribeModal({
       const res = await fetch("/api/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), language: alertLang }),
+        body: JSON.stringify({ email: cleanEmail, language: alertLang }),
       });
-      setStatus(res.ok ? "done" : "error");
+      if (res.ok) {
+        setStatus("done");
+        return;
+      }
+      // surface the server's actual error message when available
+      const data = await res.json().catch(() => null);
+      setServerError(
+        data && typeof data.error === "string" && data.error !== "Invalid email"
+          ? data.error
+          : null
+      );
+      setStatus("error");
     } catch {
       setStatus("error");
     }
@@ -112,7 +127,9 @@ export function SubscribeModal({
                 autoFocus
               />
               {status === "error" && (
-                <p className="mt-1 text-xs text-red-600 dark:text-red-400">{dict.modal.error}</p>
+                <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                  {serverError ?? dict.modal.error}
+                </p>
               )}
             </div>
             <div>
