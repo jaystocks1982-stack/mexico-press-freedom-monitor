@@ -15,13 +15,38 @@ const serif = Newsreader({
   display: "swap",
 });
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.mexicopressmonitor.org";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: {
     default: "Mexico Press Freedom Monitor · Monitor de Libertad de Prensa en México",
     template: "%s · Mexico Press Freedom Monitor",
   },
   description:
-    "Bilingual (EN/ES) monitor aggregating news on press freedom, attacks against journalists, censorship, digital surveillance and media safety in Mexico. / Monitor bilingüe sobre libertad de prensa, ataques a periodistas, censura, vigilancia digital y seguridad de medios en México.",
+    "Real-time bilingual (EN/ES) coverage of press freedom, attacks on journalists, censorship, digital surveillance and media safety in Mexico. / Cobertura bilingüe en tiempo real sobre libertad de prensa, ataques a periodistas, censura, vigilancia digital y seguridad de medios en México.",
+  alternates: {
+    canonical: "/",
+    languages: { "en-US": "/", "es-MX": "/" },
+  },
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: "Mexico Press Freedom Monitor",
+    title: "Mexico Press Freedom Monitor · Monitor de Libertad de Prensa en México",
+    description:
+      "Real-time coverage of attacks, censorship & media safety in Mexico. / Cobertura en tiempo real de ataques, censura y seguridad de medios en México.",
+    locale: "es_MX",
+    alternateLocale: ["en_US"],
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Mexico Press Freedom Monitor" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Mexico Press Freedom Monitor · Monitor de Libertad de Prensa en México",
+    description:
+      "Real-time coverage of attacks, censorship & media safety in Mexico. / Cobertura en tiempo real de ataques, censura y seguridad de medios en México.",
+    images: ["/opengraph-image"],
+  },
 };
 
 const themeInit = `(function(){try{var t=localStorage.getItem('theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}else{document.documentElement.classList.remove('dark');}}catch(e){}})();`;

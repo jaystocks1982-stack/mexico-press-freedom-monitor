@@ -6,10 +6,11 @@ import type { Article, Lang } from "./types";
  */
 
 export const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ?? "https://mexico-press-freedom-monitor.vercel.app";
+  process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.mexicopressmonitor.org";
 
 export const FROM_EMAIL =
-  process.env.RESEND_FROM_EMAIL ?? "Mexico Press Freedom Monitor <onboarding@resend.dev>";
+  process.env.RESEND_FROM_EMAIL ??
+  "Mexico Press Freedom Monitor <digest@alerts.mexicopressmonitor.org>";
 
 let resend: Resend | null = null;
 

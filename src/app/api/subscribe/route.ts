@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isValidEmail } from "@/lib/utils";
-import { confirmationEmail, getResend, unsubscribeUrl, type SubLang } from "@/lib/email";
+import { confirmationEmail, FROM_EMAIL, getResend, unsubscribeUrl, type SubLang } from "@/lib/email";
 import type { Lang } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
     const lang: Lang = (row?.language as Lang) === "en" ? "en" : "es";
     const { subject, html } = confirmationEmail(lang, token);
     const { error: sendErr } = await resend.emails.send({
-      from: process.env.RESEND_FROM_EMAIL ?? "Mexico Press Freedom Monitor <onboarding@resend.dev>",
+      from: FROM_EMAIL,
       to: email,
       subject,
       html,

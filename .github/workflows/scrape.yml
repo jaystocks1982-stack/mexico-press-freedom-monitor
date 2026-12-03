@@ -18,7 +18,7 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           curl -sS -f -X GET \
-            "https://mexico-press-freedom-monitor.vercel.app/api/scrape" \
+            "https://www.mexicopressmonitor.org/api/scrape" \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             -H "Accept: application/json" \
             -w "\nHTTP %{http_code}\n"
