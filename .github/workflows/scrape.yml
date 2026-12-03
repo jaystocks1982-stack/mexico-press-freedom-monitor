@@ -1,0 +1,24 @@
+name: Scrape Mexico Press Freedom Monitor
+
+on:
+  schedule:
+    # Every 15 minutes
+    - cron: "*/15 * * * *"
+  workflow_dispatch: # manual trigger from the Actions tab
+
+permissions: {}
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Trigger /api/scrape on Vercel (GET, Bearer CRON_SECRET)
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -sS -f -X GET \
+            "https://mexico-press-freedom-monitor.vercel.app/api/scrape" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Accept: application/json" \
+            -w "\nHTTP %{http_code}\n"
