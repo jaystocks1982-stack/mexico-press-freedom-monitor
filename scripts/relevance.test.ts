@@ -160,6 +160,50 @@ const cases: Case[] = [
     expect: true,
     note: "mentions Mexico in headline → Mexico-relevant",
   },
+  // ── Must ACCEPT: opinion columns & media-policy analysis about Mexico ─────
+  {
+    title: "Columna: La autocensura que corroe al periodismo mexicano",
+    summary: "Editorial sobre la libertad de prensa en México.",
+    expect: true,
+    note: "opinion column on Mexican press freedom",
+  },
+  {
+    title: "La publicidad oficial como mecanismo de control de los medios en México",
+    summary: "Análisis del gasto en publicidad oficial y su impacto en la prensa mexicana.",
+    expect: true,
+    note: "policy analysis: official advertising",
+  },
+  {
+    title: "Editorial: el acoso judicial contra periodistas en Veracruz no cesa",
+    summary: "Columnista denuncia demandas contra reporteros mexicanos.",
+    expect: true,
+    note: "editorial on judicial harassment in Veracruz",
+  },
+  {
+    title: "Why Mexico's press freedom ranking keeps falling",
+    summary: "Analysis of censorship and media regulation in Mexico.",
+    expect: true,
+    note: "English policy analysis on Mexico",
+  },
+  // ── Must REJECT: opinion/policy pieces about OTHER countries ─────────────
+  {
+    title: "Columna: la autocensura en la prensa colombiana",
+    summary: "Opinión sobre medios de comunicación en Colombia.",
+    expect: false,
+    note: "foreign opinion column (Colombia)",
+  },
+  {
+    title: "Editorial: press freedom under threat in the United States",
+    summary: "Column on censorship and media policy in the USA.",
+    expect: false,
+    note: "foreign opinion column (USA)",
+  },
+  {
+    title: "La columna de opinión sobre la libertad de prensa en Venezuela",
+    summary: "El columnista analiza la censura en Venezuela.",
+    expect: false,
+    note: "foreign opinion column (Venezuela)",
+  },
 ];
 
 let pass = 0;

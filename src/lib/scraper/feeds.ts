@@ -15,21 +15,31 @@ export interface FeedTarget {
  * the MEXICO-ONLY geographic anchor check.
  */
 export const BUILTIN_FEEDS: FeedTarget[] = [
-  // ── Press freedom & investigative organizations ───────────────────────────
+  // ── Press freedom, digital rights & investigative organizations ──────────
   { name: "Artículo 19 México", url: "https://articulo19.org/feed/", type: "watchdog", language: "es" },
   { name: "Committee to Protect Journalists (CPJ)", url: "https://cpj.org/feed/", type: "international", language: "en" },
   { name: "CIMAC Noticias", url: "https://cimacnoticias.com.mx/feed/", type: "watchdog", language: "es" },
+  { name: "R3D — Red en Defensa de los Derechos Digitales", url: "https://r3d.mx/feed/", type: "watchdog", language: "es" },
+  { name: "A Dónde Van Los Desaparecidos", url: "https://adondevanlosdesaparecidos.org/feed", type: "watchdog", language: "es" },
   { name: "Pie de Página", url: "https://piedepagina.mx/feed/", type: "national", language: "es" },
+  { name: "Quinto Elemento Lab", url: "https://quintoelab.org/feed", type: "national", language: "es" },
+  { name: "ZonaDocs", url: "https://www.zonadocs.mx/feed/", type: "national", language: "es" },
+  { name: "Contralínea", url: "https://contralinea.com.mx/feed/", type: "national", language: "es" },
   { name: "Knight Center / LatAm Journalism Review", url: "https://latamjournalismreview.org/feed/", type: "international", language: "en" },
 
   // ── National Mexican outlets ──────────────────────────────────────────────
   { name: "Aristegui Noticias", url: "https://editorial.aristeguinoticias.com/category/mexico/feed/", type: "national", language: "es" },
+  { name: "Aristegui Noticias — Opinión", url: "https://editorial.aristeguinoticias.com/category/opinion/feed/", type: "national", language: "es" },
+  { name: "Aristegui Noticias — Investigaciones especiales", url: "https://editorial.aristeguinoticias.com/category/investigaciones-especiales/feed/", type: "national", language: "es" },
   { name: "Animal Político", url: "https://www.animalpolitico.com/feed", type: "national", language: "es" },
   { name: "SinEmbargo", url: "https://www.sinembargo.mx/feed", type: "national", language: "es" },
+  { name: "SinEmbargo — Opinión", url: "https://www.sinembargo.mx/opinion/feed", type: "national", language: "es" },
   { name: "Proceso", url: "https://www.proceso.com.mx/rss/feed.html", type: "national", language: "es" },
   { name: "El Financiero", url: "https://www.elfinanciero.com.mx/arc/outboundfeeds/rss/?outputType=xml", type: "national", language: "es" },
   { name: "Excélsior", url: "https://www.excelsior.com.mx/rss.xml", type: "national", language: "es" },
   { name: "24 Horas", url: "https://www.24-horas.mx/feed/", type: "national", language: "es" },
+  { name: "El Universal", url: "https://www.eluniversal.com.mx/arc/outboundfeeds/rss/", type: "national", language: "es" },
+  { name: "La Jornada", url: "https://www.jornada.com.mx/rss/edicion.xml", type: "national", language: "es" },
 
   // ── Regional & border outlets (state-level coverage) ──────────────────────
   { name: "El Informador (Guadalajara, Jalisco)", url: "https://www.informador.mx/rss/ultimas-noticias.xml", type: "regional", language: "es" },
@@ -38,6 +48,8 @@ export const BUILTIN_FEEDS: FeedTarget[] = [
   { name: "El Siglo de Torreón (Coahuila/Durango)", url: "https://www.elsiglodetorreon.com.mx/index.xml", type: "regional", language: "es" },
   { name: "Diario de Yucatán", url: "https://www.yucatan.com.mx/feed/", type: "regional", language: "es" },
   { name: "Diario de Juárez (Chihuahua)", url: "https://diario.mx/jrz/media/sitemaps/rss.xml", type: "regional", language: "es" },
+  { name: "Diario de Xalapa (Veracruz)", url: "https://www.diariodexalapa.com/feed/", type: "regional", language: "es" },
+  { name: "El Imparcial (Sonora)", url: "https://www.elimparcial.com/feed/", type: "regional", language: "es" },
 
   // ── English-language Mexico coverage ──────────────────────────────────────
   { name: "The Guardian — Mexico", url: "https://www.theguardian.com/world/mexico/rss", type: "international", language: "en" },

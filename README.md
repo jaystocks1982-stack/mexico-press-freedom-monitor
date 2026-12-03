@@ -134,12 +134,15 @@ or from the admin dashboard (**Run scrape now** / **Ejecutar rastreo**).
 ## Scraper behaviour
 
 - **Direct-feed sourcing**: only canonical RSS feeds are scraped — press-freedom
-  organizations (Artículo 19 México, CPJ, CIMAC, Pie de Página, Knight Center) plus
-  national outlets (Aristegui, Animal Político, SinEmbargo, Proceso, El Financiero,
-  Excélsior, 24 Horas), regional/border papers (El Informador, Debate, Vanguardia,
-  El Siglo de Torreón, Diario de Yucatán, Diario de Juárez) and English-language
-  Mexico coverage (The Guardian, Mexico News Daily). No Google News wrappers, so
-  every stored URL links straight to the publisher.
+  and digital-rights organizations (Artículo 19 México, CPJ, CIMAC, R3D, A Dónde Van
+  Los Desaparecidos, Knight Center), investigative outlets (Pie de Página, Quinto
+  Elemento Lab, ZonaDocs, Contralínea), national outlets incl. opinion/column feeds
+  (Aristegui Noticias + Opinión + Investigaciones especiales, Animal Político,
+  SinEmbargo + Opinión, Proceso, El Financiero, Excélsior, 24 Horas, El Universal,
+  La Jornada), regional/border papers (El Informador, Debate, Vanguardia, El Siglo
+  de Torreón, Diario de Yucatán, Diario de Juárez, Diario de Xalapa, El Imparcial)
+  and English-language Mexico coverage (The Guardian, Mexico News Daily). No Google
+  News wrappers, so every stored URL links straight to the publisher.
 - URLs are normalized (tracking params stripped) and deduplicated via a unique
   constraint; hidden articles are never re-imported.
 - A strict relevance classifier requires a Mexico anchor + a press anchor + an

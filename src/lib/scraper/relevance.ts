@@ -15,7 +15,9 @@ import { stripAccents } from "../utils";
  *      Mexican outlet does NOT imply Mexico.
  *   2. PRESS: a press/journalist anchor term is present.
  *   3. SIGNAL: an incident anchor in proximity to a press anchor, a known
- *      watchdog, or a press-freedom phrase.
+ *      watchdog, a press-freedom phrase, or a media-policy / legal-harassment
+ *      anchor (censorship, official advertising, licensing, acoso judicial…),
+ *      so opinion columns and policy analysis are not filtered out.
  *   4. GEOGRAPHIC SANITY: a headline primarily anchored to another country
  *      (Nigeria, Colombia, Gaza…) with no Mexico anchor in the headline is
  *      rejected outright.
@@ -25,7 +27,7 @@ import { stripAccents } from "../utils";
  */
 
 const PRESS_ANCHORS =
-  /periodista(s)?|periodismo|reportero(a?s)?|comunicador(a|es|as)|fotoperiodista(s)?|fotógraf(o|a) de prensa|corresponsal(es)?|camarógraf(o|a)|medio(s)? de comunicación|medio(s)? digital(es)?|sitio(s)? de noticias|portal(es)? de noticias|prensa|libertad de (prensa|expresión)|press freedom|freedom of (the )?press|journalist(s)?|journalism|reporter(s)?|news outlet(s)?|media outlet(s)?|the press|correspondent(s)?|cameraman|photojournalist(s)?|newsroom(s)?|columnist(s)?/i;
+  /periodista(s)?|periodismo|reportero(a?s)?|comunicador(a|es|as)|fotoperiodista(s)?|fotógraf(o|a) de prensa|corresponsal(es)?|camarógraf(o|a)|columnista(s)?|articulista(s)?|cartonista(s)?|editorialista|medio(s)? de comunicación|medio(s)? digital(es)?|sitio(s)? de noticias|portal(es)? de noticias|prensa|noticiero(s)?|estación de radio|canal de televisión|libertad de (prensa|expresión)|press freedom|freedom of (the )?press|journalist(s)?|journalism|reporter(s)?|news outlet(s)?|media outlet(s)?|the press|correspondent(s)?|cameraman|photojournalist(s)?|newsroom(s)?|columnist(s)?|opinion column/i;
 
 const INCIDENT_ANCHORS =
   /ataque(s)?|agredi|agresión|amenaz|asesin|asesinat|mataron|homicidio|desaparici|secuestr|herido|balead|tirote|golpiz|hostig|acoso|demanda|denuncia|querella|citatorio|orden de aprehensi|allanamiento|cateo|expuls|desplazad|censura|censurad|autocensura|self-censorship|guardar silencio|silenciad|bloque(o|aron)|espionaje|pegasus|vigilancia|spyware|surveillance|dado de baja|attacked|assaulted|threaten|killed|murdered|slain|kidnapped|abducted|disappeared|beaten|shot|stabbed|raided|censored|blocked|sued|prosecut|harass|silenced/i;
@@ -35,6 +37,14 @@ const WATCHDOG_ANCHORS =
 
 const PRESS_FREEDOM_PHRASES =
   /libertad de (prensa|expresión)|press freedom|freedom of (the )?press|derecho a informar|right to inform/i;
+
+/**
+ * Media-policy / legal-harassment anchors: columns and policy analysis about
+ * censorship, official advertising, broadcast licensing or judicial pressure
+ * on the press count as a relevance signal on their own.
+ */
+const POLICY_ANCHORS =
+  /acoso judicial|acoso legal|judicial harassment|legal harassment|demanda (civil|penal|mercantil|laboral)|querella|citatorio|orden de aprehensi|amparo|condena|sentencia|resolución judicial|indemnización|publicidad oficial|gasto en publicidad|adjudicaci|contratos de publicidad|presupuesto de comunicación social|control de medios|regulación de medios|ley de (comunicación|prensa|telecom)|ley mordaza|mordaza|licencia de transmisión|concesiones|espectro radioeléctrico|bloqueo de señal|suspensión de transmisiones|cierre de medios|cierre del medio|media policy|press law|media regulation|advertising (spending|contracts)|broadcast licen/i;
 
 /** Mexican government / press institutions that imply Mexico. */
 const MEXICO_ENTITIES =
@@ -150,14 +160,16 @@ export function assessRelevance(title: string, summary: string): RelevanceVerdic
   const press = PRESS_ANCHORS.test(text);
   if (press) score += 2; else reasons.push("no-press-anchor");
 
-  // 3. incident signal
+  // 3. incident / policy signal
   const proximity = anchorProximity(text);
   const watchdog = WATCHDOG_ANCHORS.test(text);
   const pressFreedomPhrase = PRESS_FREEDOM_PHRASES.test(text);
+  const policy = POLICY_ANCHORS.test(text);
   if (proximity) score += 3;
   if (watchdog) score += 3;
   if (pressFreedomPhrase) score += 2;
-  if (!proximity && !watchdog && !pressFreedomPhrase) reasons.push("no-signal");
+  if (policy) score += 2;
+  if (!proximity && !watchdog && !pressFreedomPhrase && !policy) reasons.push("no-signal");
 
   // Noise exclusion: sports/entertainment/etc. unless strong violence on press.
   const noise = NOISE_PATTERNS.find((n) => n.re.test(text));
@@ -168,7 +180,8 @@ export function assessRelevance(title: string, summary: string): RelevanceVerdic
     }
   }
 
-  const relevant = mexico && press && (proximity || watchdog || pressFreedomPhrase);
+  const relevant =
+    mexico && press && (proximity || watchdog || pressFreedomPhrase || policy);
   if (!relevant && reasons.length === 0) reasons.push("below-threshold");
   return { relevant, score, reasons };
 }
