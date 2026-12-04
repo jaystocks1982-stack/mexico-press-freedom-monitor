@@ -4,7 +4,6 @@ import { BUILTIN_FEEDS, LEGACY_BLOCKED_URLS, type FeedTarget } from "./feeds";
 import { mapPool, parseFeed, publisherFromUrl, type RawFeedItem } from "./fetch";
 import { fetchGdeltArticles } from "../gdelt";
 import { fetchBingNews } from "../bingNews";
-import { discoverGoogleNews } from "../googleNews";
 import {
   isBlockedAggregatorUrl,
   normalizeTitle,
@@ -307,8 +306,7 @@ export async function runScrape(
     const discoveryDeadline = t0 + TIME_BUDGET_MS;
     const gdeltEntry: ScrapeResult["perSource"][number] = { name: "GDELT DOC 2.0", fetched: 0, accepted: 0 };
     const bingEntry: ScrapeResult["perSource"][number] = { name: "Bing News", fetched: 0, accepted: 0 };
-    const gnewsEntry: ScrapeResult["perSource"][number] = { name: "Google News RSS", fetched: 0, accepted: 0 };
-    perSource.push(gdeltEntry, bingEntry, gnewsEntry);
+    perSource.push(gdeltEntry, bingEntry);
 
     const sourceTypeFor = (url: string): SourceType => {
       try {
@@ -387,41 +385,6 @@ export async function runScrape(
       errors.push(`Bing News: ${bingEntry.error}`);
     }
 
-    // Google News RSS discovery: wrapper URLs are decoded to canonical
-    // publisher URLs via the residential proxy BEFORE classification; anything
-    // unresolved is dropped (and the blocklist is the final guard).
-    try {
-      const alreadySeen = new Set(candidates.map((c) => normalizeTitle(c.title)));
-      const gnewsItems = await discoverGoogleNews(supabase, {
-        deadlineMs: discoveryDeadline,
-        alreadySeen,
-      });
-      gnewsEntry.fetched = gnewsItems.length;
-      fetched += gnewsItems.length;
-      for (const { item, language } of gnewsItems) {
-        try {
-          const { candidate: c, reasons } = await candidateFromItem(item, {
-            name: publisherFromUrl(item.link) ?? "Google News",
-            url: "",
-            type: sourceTypeFor(item.link),
-            language,
-          });
-          if (c) {
-            candidates.push(c);
-            gnewsEntry.accepted += 1;
-          } else {
-            filtered += 1;
-            bumpRejected(gnewsEntry, reasons);
-          }
-        } catch {
-          filtered += 1;
-          bumpRejected(gnewsEntry, ["error"]);
-        }
-      }
-    } catch (e) {
-      gnewsEntry.error = e instanceof Error ? e.message : String(e);
-      errors.push(`Google News: ${gnewsEntry.error}`);
-    }
   }
 
   // Dedupe within the batch by normalized URL (first wins).

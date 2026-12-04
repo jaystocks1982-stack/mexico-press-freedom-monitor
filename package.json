@@ -21,8 +21,7 @@
     "react": "19.0.0",
     "react-dom": "19.0.0",
     "resend": "^6.41.0",
-    "rss-parser": "^3.13.0",
-    "undici": "^6.29.1"
+    "rss-parser": "^3.13.0"
   },
   "devDependencies": {
     "@types/node": "^20.17.0",

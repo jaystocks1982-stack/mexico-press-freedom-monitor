@@ -17,8 +17,8 @@ import { normalizeUrl } from "./scraper/normalize";
 const GDELT_ENDPOINT = "https://api.gdeltproject.org/api/v2/doc/doc";
 const PER_QUERY_TIMEOUT_MS = 8000;
 const PACING_MS = 5000; // GDELT 1-req-per-5s rule
-const MAX_RECORDS = 75;
-const TIMESPAN = "30d";
+const MAX_RECORDS = 100;
+const TIMESPAN = "7d";
 
 export interface GdeltQuery {
   q: string;

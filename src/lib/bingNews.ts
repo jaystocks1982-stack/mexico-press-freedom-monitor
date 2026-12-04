@@ -65,7 +65,13 @@ export async function fetchBingNews(opts: { deadlineMs: number }): Promise<BingI
   const results = await Promise.allSettled(
     BING_QUERIES.map(async (query) => {
       if (Date.now() > opts.deadlineMs) return [] as BingItem[];
-      const p = new URLSearchParams({ q: query.q, mkt: query.mkt, format: "rss" });
+      const p = new URLSearchParams({
+        q: query.q,
+        mkt: query.mkt,
+        setlang: "es",
+        cc: "MX",
+        format: "rss",
+      });
       const feed = await parseFeed(`${BING_ENDPOINT}?${p.toString()}`, PER_QUERY_TIMEOUT_MS);
       const out: BingItem[] = [];
       const seen = new Set<string>();

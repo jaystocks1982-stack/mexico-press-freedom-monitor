@@ -9,11 +9,6 @@ import { extractBingCanonical } from "../src/lib/bingNews";
 import { gdeltDateToIso, gdeltRequestUrl, GDELT_QUERIES } from "../src/lib/gdelt";
 import { publisherFromUrl } from "../src/lib/scraper/fetch";
 import { isBlockedAggregatorUrl, normalizeUrl } from "../src/lib/scraper/normalize";
-import {
-  decodeGoogleNewsUrl,
-  decodeLegacyToken,
-  parseGartUrlResponse,
-} from "../src/lib/googleNewsDecoder";
 
 let pass = 0;
 let fail = 0;
@@ -92,51 +87,16 @@ check(
     && !isBlockedAggregatorUrl("https://r3d.mx/2026/11/26/nota")
 );
 
-// ── Google News decoder (pure parts + graceful null fallback) ──────────────
-check(
-  "legacy base64 token decodes to embedded canonical URL",
-  decodeLegacyToken(Buffer.from("see https://www.proceso.com.mx/2026/02/14/nota-x/ for details").toString("base64")) ===
-    "https://www.proceso.com.mx/2026/02/14/nota-x/"
-);
-check(
-  "legacy token without URL → null",
-  decodeLegacyToken(Buffer.from("no url here").toString("base64")) === null
-);
-check(
-  "batchexecute garturlres parsing extracts canonical URL",
-  parseGartUrlResponse(`)]}'\n\n[["wrb.fr","Fbv4je","[]",null,null,null,"generic"],["garturlres","ok","https://www.animalpolitico.com/noticia/123"]]`) ===
-    "https://www.animalpolitico.com/noticia/123"
-);
-check(
-  "batchexecute garbage → null",
-  parseGartUrlResponse("not json at all") === null
-);
-async function asyncDecoderChecks() {
-  check(
-    "non-google URL passes through decodeGoogleNewsUrl untouched",
-    (await decodeGoogleNewsUrl("https://www.jornada.com.mx/2026/12/03/nota")) ===
-      "https://www.jornada.com.mx/2026/12/03/nota"
-  );
-  check(
-    "undecodable google wrapper → null (never saved) when no proxy/network",
-    (await decodeGoogleNewsUrl("https://news.google.com/rss/articles/AU_yqLtest123")) === null
-  );
-}
-void asyncDecoderChecks().finally(() => {
-  console.log(`\n${pass} passed, ${fail} failed`);
-  if (fail > 0) process.exit(1);
-});
-
 // GDELT request URL shape
 check(
-  "gdelt url has mode=artlist&format=json&timespan=30d&maxrecords=75",
+  "gdelt url has mode=artlist&format=json&timespan=7d&maxrecords=100",
   (() => {
     const u = new URL(gdeltRequestUrl(GDELT_QUERIES[0].q));
     return (
       u.searchParams.get("mode") === "artlist" &&
       u.searchParams.get("format") === "json" &&
-      u.searchParams.get("timespan") === "30d" &&
-      u.searchParams.get("maxrecords") === "75" &&
+      u.searchParams.get("timespan") === "7d" &&
+      u.searchParams.get("maxrecords") === "100" &&
       u.searchParams.get("query") === GDELT_QUERIES[0].q
     );
   })()
@@ -183,3 +143,7 @@ check(
   gdeltDateToIso("20260214T153000Z") === "2026-02-14T15:30:00Z"
 );
 check("gdelt invalid seendate → null", gdeltDateToIso("bogus") === null);
+
+console.log(`
+${pass} passed, ${fail} failed`);
+if (fail > 0) process.exit(1);
