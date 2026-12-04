@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Download } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -9,6 +10,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  Legend,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -17,18 +19,45 @@ import {
   YAxis,
 } from "recharts";
 
-import type { AnalyticsResult, LangKey, RangeKey } from "@/lib/analytics";
+import {
+  ALL_CATEGORIES,
+  buildTimeline,
+  categoryBreakdown,
+  filterArticles,
+  stateDistribution,
+  topRanked,
+  type AnalyticsResult,
+  type CategoryFilter,
+  type Granularity,
+  type LangKey,
+  type RangeKey,
+} from "@/lib/analytics";
+import type { Article, IncidentType } from "@/lib/types";
 import { useLang } from "./providers";
 import { MexicoMap } from "./mexico-map";
+import { ChartCard } from "./chart-card";
+import { downloadChartsZip } from "@/lib/chart-export";
 
-const CATEGORY_COLORS: Record<string, string> = {
+const CATEGORY_COLORS: Record<IncidentType, string> = {
   killing: "#b91c1c",
-  violence_attack: "#ea8a3c",
-  judicial_harassment: "#eab308",
+  violence_attack: "#d97742",
+  judicial_harassment: "#64748b",
   censorship_surveillance: "#8b5cf6",
   policy_protection: "#059669",
-  general: "#6b7280",
+  general: "#9ca3af",
 };
+const CATEGORIES: CategoryFilter[] = [
+  ALL_CATEGORIES,
+  "killing",
+  "violence_attack",
+  "judicial_harassment",
+  "censorship_surveillance",
+  "policy_protection",
+  "general",
+];
+
+const RANGES: RangeKey[] = ["7d", "30d", "90d", "all"];
+const LANGS: LangKey[] = ["all", "en", "es"];
 
 function useDark(): boolean {
   const [dark, setDark] = useState(false);
@@ -42,217 +71,425 @@ function useDark(): boolean {
   return dark;
 }
 
-const RANGES: RangeKey[] = ["7d", "30d", "90d", "all"];
-const LANGS: LangKey[] = ["all", "en", "es"];
+/** Custom glass tooltip, dark/light aware. */
+function ChartTip({ active, payload, label, dark, labelText }: any) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div
+      className="rounded-lg border px-3 py-2 text-xs shadow-lg backdrop-blur"
+      style={{
+        background: dark ? "rgba(22,24,29,0.92)" : "rgba(255,255,255,0.94)",
+        borderColor: dark ? "#2c313b" : "#e5e7eb",
+      }}
+    >
+      {label != null && <p className="mb-1 font-semibold tabular-nums">{labelText ?? label}</p>}
+      {payload.map((p: any) => (
+        <p key={String(p.dataKey ?? p.name)} className="flex items-center gap-1.5 tabular-nums">
+          <span
+            className="h-2 w-2 rounded-full"
+            style={{ background: p.color ?? p.payload?.fill ?? "#b91c1c" }}
+          />
+          <span className="text-neutral-500 dark:text-neutral-400">{p.name}:</span>
+          <span className="font-semibold">{p.value}</span>
+          {typeof p.payload?.pct === "number" && (
+            <span className="text-neutral-400">({p.payload.pct}%)</span>
+          )}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+const selectCls =
+  "input !w-auto !px-2 !py-1 text-[11px]" + " "; // compact header selects
+const pillCls = (active: boolean) =>
+  `px-2.5 py-1 text-[11px] font-semibold rounded-md border transition-colors tabular-nums ${
+    active
+      ? "border-ink bg-ink text-paper dark:border-neutral-200 dark:bg-neutral-200 dark:text-charcoal"
+      : "border-neutral-300 text-neutral-500 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800"
+  }`;
 
 export function AnalyticsDashboard({
-  data,
+  analytics,
+  articles,
+  allArticles,
   range,
   lang,
+  category,
+  year,
+  month,
+  years,
+  months,
 }: {
-  data: AnalyticsResult;
+  analytics: AnalyticsResult;
+  articles: Article[]; // globally filtered
+  allArticles: Article[];
   range: RangeKey;
   lang: LangKey;
+  category: CategoryFilter;
+  year: string;
+  month: string;
+  years: string[];
+  months: string[];
 }) {
   const { lang: uiLang, dict } = useLang();
   const a = dict.analytics;
   const dark = useDark();
   const axisColor = dark ? "#9aa1ad" : "#6b7280";
-  const gridColor = dark ? "#262a33" : "#e5e7eb";
+  const gridColor = dark ? "#262a33" : "#eceef1";
+  const cardRefs = useRef(new Map<string, HTMLElement>());
 
-  const pill = (active: boolean) =>
-    `px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors ${
-      active
-        ? "border-ink bg-ink text-paper dark:border-neutral-200 dark:bg-neutral-200 dark:text-charcoal"
-        : "border-neutral-300 text-neutral-500 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800"
-    }`;
+  const params = new URLSearchParams();
+  params.set("range", range);
+  params.set("lang", lang);
+  if (category !== ALL_CATEGORIES) params.set("category", category);
+  if (year) params.set("year", year);
+  if (month) params.set("month", month);
+  const qs = params.toString();
+  const filterSummary = `${range}${year ? ` · ${year}` : ""}${month ? ` · ${month}` : ""} · ${lang.toUpperCase()}${category !== ALL_CATEGORIES ? ` · ${dict.incidents[category as IncidentType]}` : ""}`;
+  const credit = `Mexico Press Monitor · www.mexicopressmonitor.org · ${filterSummary}`;
 
-  const rangeHref = (r: RangeKey) => `/analytics?range=${r}&lang=${lang}`;
-  const langHref = (l: LangKey) => `/analytics?range=${range}&lang=${l}`;
+  const href = (patch: Record<string, string>) => {
+    const p = new URLSearchParams(qs);
+    for (const [k, v] of Object.entries(patch)) {
+      if (v) p.set(k, v);
+      else p.delete(k);
+    }
+    return `/analytics?${p.toString()}`;
+  };
+
+  const downloadAll = async () => {
+    const names: Record<string, string> = {
+      map: `mpm-mexico-map-${category}-${year || range}.png`,
+      timeline: `mpm-timeline-${range}.png`,
+      category: `mpm-category-${range}.png`,
+      states: `mpm-top-states-${range}.png`,
+      outlets: `mpm-top-outlets-${range}.png`,
+    };
+    const captures = Object.entries(names)
+      .map(([k, filename]) => ({ filename, el: cardRefs.current.get(k) }))
+      .filter((c): c is { filename: string; el: HTMLElement } => !!c.el);
+    if (captures.length === 0) return;
+    const readme = [
+      "Mexico Press Freedom Monitor — chart bundle",
+      `Generated: ${new Date().toISOString()}`,
+      `Active filters: ${filterSummary}`,
+      "Source: aggregated public articles table (Supabase) — www.mexicopressmonitor.org",
+      "© 2026 Jan-Albert Hootsen. Aggregated index data is free and open to the public;",
+      "linked articles remain the copyright of their respective publishers.",
+      "",
+    ].join("\n");
+    await downloadChartsZip(
+      captures,
+      readme,
+      `mexico-press-monitor-charts-${new Date().toISOString().slice(0, 10)}.zip`
+    );
+  };
+
+  const register = (key: string) => (el: HTMLElement | null) => {
+    if (el) cardRefs.current.set(key, el);
+    else cardRefs.current.delete(key);
+  };
+
+  // ── per-chart local controls state ──
+  const [mapCat, setMapCat] = useState<CategoryFilter>(ALL_CATEGORIES);
+  const [mapPeriod, setMapPeriod] = useState<string>("global"); // global | YYYY | YYYY-MM
+  const [tlGran, setTlGran] = useState<Granularity>("daily");
+  const [tlCat, setTlCat] = useState<CategoryFilter>(ALL_CATEGORIES);
+  const [catState, setCatState] = useState<string>("all");
+  const [catPeriod, setCatPeriod] = useState<string>("global");
+  const [topCat, setTopCat] = useState<CategoryFilter>(ALL_CATEGORIES);
+  const [topN, setTopN] = useState<10 | 15>(10);
+
+  const periodOpts = useMemo(
+    () => ["global", ...years, ...months],
+    [years, months]
+  );
+  const resolvePeriod = (sel: string) =>
+    sel === "global"
+      ? { range, year, month }
+      : sel.length === 7
+        ? { range: "all" as RangeKey, year: sel.slice(0, 4), month: sel }
+        : { range: "all" as RangeKey, year: sel, month: "" };
+
+  const mapArticles = useMemo(
+    () => filterArticles(allArticles, { ...resolvePeriod(mapPeriod), lang, category: mapCat }),
+    [allArticles, mapPeriod, lang, mapCat, range, year, month]
+  );
+  const mapData = useMemo(() => stateDistribution(mapArticles, mapCat), [mapArticles, mapCat]);
+
+  const timelineData = useMemo(
+    () => buildTimeline(articles, tlGran, tlCat, tlCat === ALL_CATEGORIES),
+    [articles, tlGran, tlCat]
+  );
+
+  const catArticles = useMemo(
+    () => filterArticles(allArticles, { ...resolvePeriod(catPeriod), lang, state: catState === "all" ? undefined : catState }),
+    [allArticles, catPeriod, lang, catState, range, year, month]
+  );
+  const catData = useMemo(() => categoryBreakdown(catArticles, catState === "all" ? undefined : catState), [catArticles, catState]);
+
+  const topStatesData = useMemo(() => topRanked(articles, "state", topN, topCat), [articles, topN, topCat]);
+  const topOutletsData = useMemo(() => topRanked(articles, "source_name", topN, topCat), [articles, topN, topCat]);
+
+  const catLabel = (c: CategoryFilter) => (c === ALL_CATEGORIES ? dict.allCategories : dict.incidents[c as IncidentType]);
+  const periodLabel = (sel: string) =>
+    sel === "global" ? a.followGlobal : sel;
 
   return (
-    <div className="space-y-8 pb-24">
-      {/* header + filters */}
+    <div className="space-y-6 pb-24">
+      {/* ── header + global toolbar ── */}
       <div className="pt-8">
         <h1 className="font-serif text-2xl font-semibold sm:text-3xl">{a.title}</h1>
         <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{a.desc}</p>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="mt-4 flex flex-wrap items-center gap-2" data-export-hide>
           {RANGES.map((r) => (
-            <Link key={r} href={rangeHref(r)} className={pill(range === r)}>
+            <Link key={r} href={href({ range: r })} className={pillCls(range === r)}>
               {r === "all" ? dict.allTime : r}
             </Link>
           ))}
+          <select className={selectCls} value={year} onChange={(e) => { const v = e.target.value; const p = new URLSearchParams(qs); v ? p.set("year", v) : p.delete("year"); if (month && v && !month.startsWith(v)) p.delete("month"); location.href = `/analytics?${p}`; }} aria-label={a.year}>
+            <option value="">{a.allYears}</option>
+            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+          <select className={selectCls} value={month} onChange={(e) => { const v = e.target.value; const p = new URLSearchParams(qs); v ? p.set("month", v) : p.delete("month"); location.href = `/analytics?${p}`; }} aria-label={a.month}>
+            <option value="">{a.allMonths}</option>
+            {months.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
           <span className="mx-1 hidden text-neutral-300 dark:text-neutral-600 sm:inline">|</span>
           {LANGS.map((l) => (
-            <Link key={l} href={langHref(l)} className={pill(lang === l)}>
+            <Link key={l} href={href({ lang: l })} className={pillCls(lang === l)}>
               {l === "all" ? a.allLanguages : l.toUpperCase()}
             </Link>
           ))}
-          <a
-            href={`/api/analytics/export?range=${range}&lang=${lang}`}
-            className="btn ml-auto !px-3 !py-1.5 text-xs"
-          >
+          <select className={selectCls} value={category} onChange={(e) => { const v = e.target.value; const p = new URLSearchParams(qs); v === "all" ? p.delete("category") : p.set("category", v); location.href = `/analytics?${p}`; }} aria-label={dict.categoryLabel}>
+            {CATEGORIES.map((c) => <option key={c} value={c}>{catLabel(c)}</option>)}
+          </select>
+          <span className="mx-1 hidden text-neutral-300 dark:text-neutral-600 sm:inline">|</span>
+          <a href={`/api/analytics/export?${qs}`} className="btn !px-3 !py-1.5 text-xs">
             {a.exportCsv} ↓
           </a>
+          <button type="button" onClick={downloadAll} className="btn btn-primary !px-3 !py-1.5 text-xs">
+            <Download size={12} /> {a.downloadAll}
+          </button>
         </div>
       </div>
 
-      {data.kpis.total === 0 ? (
+      {analytics.kpis.total === 0 ? (
         <p className="py-16 text-center text-sm text-neutral-500 dark:text-neutral-400">{a.empty}</p>
       ) : (
         <>
-          {/* KPI cards */}
+          {/* ── KPI cards ── */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Kpi label={a.kpiTotal} value={String(data.kpis.total)} />
-            <Kpi label={a.kpiOutlets} value={String(data.kpis.outlets)} />
+            <Kpi label={a.kpiTotal} value={String(analytics.kpis.total)} />
+            <Kpi label={a.kpiOutlets} value={String(analytics.kpis.outlets)} />
             <Kpi
               label={a.kpiTopState}
-              value={data.kpis.topState ? data.kpis.topState.name : "—"}
-              sub={data.kpis.topState ? `${data.kpis.topState.count} · ${a.national}: ${data.kpis.nationalCount}` : a.national}
+              value={analytics.kpis.topState ? analytics.kpis.topState.name : "—"}
+              sub={analytics.kpis.topState ? `${analytics.kpis.topState.count} · ${a.national}: ${analytics.kpis.nationalCount}` : a.national}
             />
             <Kpi
               label={a.kpiTopIncident}
-              value={data.kpis.topIncident ? dict.incidents[data.kpis.topIncident.key] : "—"}
-              sub={data.kpis.topIncident ? String(data.kpis.topIncident.count) : undefined}
+              value={analytics.kpis.topIncident ? dict.incidents[analytics.kpis.topIncident.key] : "—"}
+              sub={analytics.kpis.topIncident ? String(analytics.kpis.topIncident.count) : undefined}
             />
           </div>
 
-          {/* map + timeline */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <div className="hairline rounded-md p-4">
-              <h2 className="mb-3 font-serif text-base font-semibold">{a.topStates} — MX</h2>
-              <MexicoMap byState={data.byState} />
-            </div>
-            <div className="hairline rounded-md p-4">
-              <h2 className="mb-3 font-serif text-base font-semibold">{a.timeline}</h2>
-              <div className="h-56">
+          {/* ── single-column chart stack ── */}
+          <div className="grid grid-cols-1 gap-6">
+            {/* Mexico choropleth */}
+            <ChartCard
+              cardRef={register("map")}
+              title={a.mapTitle}
+              label="MAP"
+              footer={credit}
+              pngName={`mpm-mexico-map-${mapCat}-${mapPeriod}.png`}
+              controls={
+                <>
+                  <select className={selectCls} value={mapCat} onChange={(e) => setMapCat(e.target.value as CategoryFilter)}>
+                    {CATEGORIES.map((c) => <option key={c} value={c}>{catLabel(c)}</option>)}
+                  </select>
+                  <select className={selectCls} value={mapPeriod} onChange={(e) => setMapPeriod(e.target.value)}>
+                    {periodOpts.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
+                  </select>
+                </>
+              }
+            >
+              <div className="min-h-[420px] sm:min-h-[560px]">
+                <MexicoMap byState={mapData} />
+              </div>
+            </ChartCard>
+
+            {/* Coverage timeline */}
+            <ChartCard
+              cardRef={register("timeline")}
+              title={a.timeline}
+              label="TIMELINE"
+              footer={credit}
+              pngName={`mpm-timeline-${tlGran}-${tlCat}-${range}.png`}
+              controls={
+                <>
+                  <div className="flex rounded-md border border-neutral-300 dark:border-neutral-700">
+                    {(["daily", "weekly", "monthly"] as Granularity[]).map((g) => (
+                      <button key={g} type="button" onClick={() => setTlGran(g)} className={pillCls(tlGran === g) + " !rounded-none first:!rounded-l-md last:!rounded-r-md !border-0"}>
+                        {a[g]}
+                      </button>
+                    ))}
+                  </div>
+                  <select className={selectCls} value={tlCat} onChange={(e) => setTlCat(e.target.value as CategoryFilter)}>
+                    {CATEGORIES.map((c) => (
+                      <option key={c} value={c}>{c === ALL_CATEGORIES ? `${catLabel(c)} (${a.stacked})` : catLabel(c)}</option>
+                    ))}
+                  </select>
+                </>
+              }
+            >
+              <div className="h-72 sm:h-80">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={data.timeline} margin={{ left: -18, right: 8, top: 4, bottom: 0 }}>
-                    <CartesianGrid stroke={gridColor} strokeDasharray="3 3" />
-                    <XAxis dataKey="label" tick={{ fontSize: 10, fill: axisColor }} stroke={gridColor} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: axisColor }} stroke={gridColor} />
-                    <Tooltip
-                      contentStyle={{
-                        background: dark ? "#16181d" : "#ffffff",
-                        border: `1px solid ${gridColor}`,
-                        borderRadius: 8,
-                        fontSize: 12,
-                      }}
-                    />
-                    <Area type="monotone" dataKey="count" stroke="#b91c1c" fill="#b91c1c" fillOpacity={0.18} />
+                  <AreaChart data={timelineData} margin={{ left: -14, right: 8, top: 4, bottom: 0 }}>
+                    <defs>
+                      {(tlCat === ALL_CATEGORIES
+                        ? (Object.keys(CATEGORY_COLORS) as IncidentType[])
+                        : [tlCat as IncidentType]
+                      ).map((k) => (
+                        <linearGradient key={k} id={`g-${k}`} x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={CATEGORY_COLORS[k]} stopOpacity={0.35} />
+                          <stop offset="100%" stopColor={CATEGORY_COLORS[k]} stopOpacity={0.03} />
+                        </linearGradient>
+                      ))}
+                    </defs>
+                    <CartesianGrid stroke={gridColor} strokeDasharray="2 4" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 10, fill: axisColor, className: "tabular-nums" }} stroke={gridColor} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: axisColor, className: "tabular-nums" }} stroke={gridColor} />
+                    <Tooltip content={<ChartTip dark={dark} />} />
+                    {tlCat === ALL_CATEGORIES ? (
+                      <>
+                        <Legend wrapperStyle={{ fontSize: 11 }} />
+                        {(Object.keys(CATEGORY_COLORS) as IncidentType[]).map((k) => (
+                          <Area key={k} type="monotone" dataKey={k} name={dict.incidents[k]} stackId="1" stroke={CATEGORY_COLORS[k]} fill={`url(#g-${k})`} strokeWidth={1.5} />
+                        ))}
+                      </>
+                    ) : (
+                      <Area type="monotone" dataKey="count" name={dict.incidents[tlCat as IncidentType]} stroke={CATEGORY_COLORS[tlCat as IncidentType]} fill={`url(#g-${tlCat})`} strokeWidth={2} />
+                    )}
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
-            </div>
-          </div>
+            </ChartCard>
 
-          {/* category + top states */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <div className="hairline rounded-md p-4">
-              <h2 className="mb-3 font-serif text-base font-semibold">{a.byCategory}</h2>
-              <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={data.byCategory}
-                      dataKey="count"
-                      nameKey="key"
-                      innerRadius={55}
-                      outerRadius={85}
-                      strokeWidth={2}
-                    >
-                      {data.byCategory.map((c) => (
-                        <Cell key={c.key} fill={CATEGORY_COLORS[c.key] ?? "#6b7280"} />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      formatter={(v: number, k: string) => [`${v} (${data.byCategory.find((c) => c.key === k)?.pct ?? 0}%)`, dict.incidents[k as keyof typeof dict.incidents] ?? k]}
-                      contentStyle={{
-                        background: dark ? "#16181d" : "#ffffff",
-                        border: `1px solid ${gridColor}`,
-                        borderRadius: 8,
-                        fontSize: 12,
-                      }}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
+            {/* Category breakdown */}
+            <ChartCard
+              cardRef={register("category")}
+              title={a.byCategory}
+              label="CATEGORY"
+              footer={credit}
+              pngName={`mpm-category-${catState}-${catPeriod}-${range}.png`}
+              controls={
+                <>
+                  <select className={selectCls} value={catState} onChange={(e) => setCatState(e.target.value)}>
+                    <option value="all">{a.allMexico}</option>
+                    {analytics.byState.filter((s) => s.name !== "National / Federal").map((s) => (
+                      <option key={s.name} value={s.name}>{s.name}</option>
+                    ))}
+                  </select>
+                  <select className={selectCls} value={catPeriod} onChange={(e) => setCatPeriod(e.target.value)}>
+                    {periodOpts.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
+                  </select>
+                </>
+              }
+            >
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie data={catData} dataKey="count" nameKey="key" innerRadius={60} outerRadius={95} strokeWidth={2}>
+                        {catData.map((c) => <Cell key={c.key} fill={CATEGORY_COLORS[c.key]} />)}
+                      </Pie>
+                      <Tooltip content={<ChartTip dark={dark} />} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                <ul className="space-y-1.5 self-center text-xs">
+                  {catData.map((c) => (
+                    <li key={c.key} className="flex items-center gap-2 tabular-nums">
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ background: CATEGORY_COLORS[c.key] }} />
+                      <span className="flex-1">{dict.incidents[c.key]}</span>
+                      <span className="text-neutral-500 dark:text-neutral-400">{c.count} · {c.pct}%</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <ul className="mt-2 space-y-1 text-xs">
-                {data.byCategory.map((c) => (
-                  <li key={c.key} className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: CATEGORY_COLORS[c.key] ?? "#6b7280" }} />
-                    <span className="flex-1">{dict.incidents[c.key]}</span>
-                    <span className="text-neutral-500">{c.count} · {c.pct}%</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="hairline rounded-md p-4">
-              <h2 className="mb-3 font-serif text-base font-semibold">{a.topStates}</h2>
-              <div className="h-64">
+            </ChartCard>
+
+            {/* Top states */}
+            <ChartCard
+              cardRef={register("states")}
+              title={a.topStates}
+              label="STATES"
+              footer={credit}
+              pngName={`mpm-top-states-${topN}-${topCat}-${range}.png`}
+              controls={
+                <>
+                  <select className={selectCls} value={topCat} onChange={(e) => setTopCat(e.target.value as CategoryFilter)}>
+                    {CATEGORIES.map((c) => <option key={c} value={c}>{catLabel(c)}</option>)}
+                  </select>
+                  <div className="flex rounded-md border border-neutral-300 dark:border-neutral-700">
+                    {([10, 15] as const).map((n) => (
+                      <button key={n} type="button" onClick={() => setTopN(n)} className={pillCls(topN === n) + " !rounded-none first:!rounded-l-md last:!rounded-r-md !border-0"}>
+                        {a.top} {n}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              }
+            >
+              <div className="h-80">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={data.byState.filter((s) => s.count > 0).slice(0, 10)}
-                    layout="vertical"
-                    margin={{ left: 8, right: 16, top: 0, bottom: 0 }}
-                  >
-                    <CartesianGrid stroke={gridColor} strokeDasharray="3 3" horizontal={false} />
-                    <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10, fill: axisColor }} stroke={gridColor} />
-                    <YAxis
-                      type="category"
-                      dataKey="name"
-                      width={110}
-                      tick={{ fontSize: 10, fill: axisColor }}
-                      stroke={gridColor}
-                    />
-                    <Tooltip
-                      formatter={(v: number, _k, p) => [`${v} · ${p?.payload?.pct ?? 0}%`, uiLang === "es" ? "Artículos" : "Articles"]}
-                      contentStyle={{
-                        background: dark ? "#16181d" : "#ffffff",
-                        border: `1px solid ${gridColor}`,
-                        borderRadius: 8,
-                        fontSize: 12,
-                      }}
-                    />
-                    <Bar dataKey="count" fill="#b91c1c" radius={[0, 4, 4, 0]} />
+                  <BarChart data={topStatesData.filter((s) => s.count > 0)} layout="vertical" margin={{ left: 8, right: 16, top: 0, bottom: 0 }}>
+                    <CartesianGrid stroke={gridColor} strokeDasharray="2 4" horizontal={false} />
+                    <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10, fill: axisColor, className: "tabular-nums" }} stroke={gridColor} />
+                    <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 10, fill: axisColor }} stroke={gridColor} />
+                    <Tooltip content={<ChartTip dark={dark} labelText={uiLang === "es" ? "Estado" : "State"} />} />
+                    <Bar dataKey="count" fill="#b91c1c" radius={[0, 6, 6, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            </div>
-          </div>
+            </ChartCard>
 
-          {/* top outlets */}
-          <div className="hairline rounded-md p-4">
-            <h2 className="mb-3 font-serif text-base font-semibold">{a.topOutlets}</h2>
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={data.topOutlets}
-                  layout="vertical"
-                  margin={{ left: 8, right: 16, top: 0, bottom: 0 }}
-                >
-                  <CartesianGrid stroke={gridColor} strokeDasharray="3 3" horizontal={false} />
-                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10, fill: axisColor }} stroke={gridColor} />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={170}
-                    tick={{ fontSize: 10, fill: axisColor }}
-                    stroke={gridColor}
-                  />
-                  <Tooltip
-                    formatter={(v: number, _k, p) => [`${v} · ${p?.payload?.pct ?? 0}%`, uiLang === "es" ? "Artículos" : "Articles"]}
-                    contentStyle={{
-                      background: dark ? "#16181d" : "#ffffff",
-                      border: `1px solid ${gridColor}`,
-                      borderRadius: 8,
-                      fontSize: 12,
-                    }}
-                  />
-                  <Bar dataKey="count" fill="#1a1a1a" radius={[0, 4, 4, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            {/* Top outlets */}
+            <ChartCard
+              cardRef={register("outlets")}
+              title={a.topOutlets}
+              label="OUTLETS"
+              footer={credit}
+              pngName={`mpm-top-outlets-${topN}-${topCat}-${range}.png`}
+              controls={
+                <>
+                  <select className={selectCls} value={topCat} onChange={(e) => setTopCat(e.target.value as CategoryFilter)}>
+                    {CATEGORIES.map((c) => <option key={c} value={c}>{catLabel(c)}</option>)}
+                  </select>
+                  <div className="flex rounded-md border border-neutral-300 dark:border-neutral-700">
+                    {([10, 15] as const).map((n) => (
+                      <button key={n} type="button" onClick={() => setTopN(n)} className={pillCls(topN === n) + " !rounded-none first:!rounded-l-md last:!rounded-r-md !border-0"}>
+                        {a.top} {n}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              }
+            >
+              <div className="h-80">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={topOutletsData} layout="vertical" margin={{ left: 8, right: 16, top: 0, bottom: 0 }}>
+                    <CartesianGrid stroke={gridColor} strokeDasharray="2 4" horizontal={false} />
+                    <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10, fill: axisColor, className: "tabular-nums" }} stroke={gridColor} />
+                    <YAxis type="category" dataKey="name" width={180} tick={{ fontSize: 10, fill: axisColor }} stroke={gridColor} />
+                    <Tooltip content={<ChartTip dark={dark} labelText={uiLang === "es" ? "Medio" : "Outlet"} />} />
+                    <Bar dataKey="count" fill={dark ? "#e7e5e4" : "#1a1a1a"} radius={[0, 6, 6, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </ChartCard>
           </div>
         </>
       )}
@@ -262,14 +499,14 @@ export function AnalyticsDashboard({
 
 function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="hairline rounded-md p-4">
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+    <div className="hairline rounded-lg bg-paper p-4 dark:bg-charcoal">
+      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-neutral-500 dark:text-neutral-400">
         {label}
       </p>
-      <p className="mt-1 truncate font-serif text-2xl font-semibold" title={value}>
+      <p className="mt-1 truncate font-serif text-2xl font-semibold tabular-nums" title={value}>
         {value}
       </p>
-      {sub && <p className="mt-0.5 truncate text-[11px] text-neutral-400">{sub}</p>}
+      {sub && <p className="mt-0.5 truncate text-[11px] tabular-nums text-neutral-400">{sub}</p>}
     </div>
   );
 }

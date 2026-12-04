@@ -3,14 +3,27 @@ import type { Article, IncidentType } from "./types";
 
 /**
  * Analytics aggregation layer — pure functions over Article[] so they are
- * unit-testable; the /analytics page and /api/analytics/export feed them
- * with filtered rows from Supabase.
+ * unit-testable; /analytics, /api/analytics/export and the per-chart
+ * cross-filters all share them.
  */
 
 export type RangeKey = "7d" | "30d" | "90d" | "all";
 export type LangKey = "all" | "en" | "es";
+export type Granularity = "daily" | "weekly" | "monthly";
 
 export const NATIONAL_LABEL = "National / Federal";
+
+export const ALL_CATEGORIES = "all" as const;
+export type CategoryFilter = IncidentType | typeof ALL_CATEGORIES;
+
+export interface FilterOpts {
+  range: RangeKey;
+  lang: LangKey;
+  year?: string; // "2026"
+  month?: string; // "2026-02"
+  category?: CategoryFilter;
+  state?: string;
+}
 
 /**
  * Map a vector-map location label (@svg-maps/mexico) to our canonical state
@@ -33,9 +46,27 @@ export function normalizeStateName(raw: string | null | undefined): string {
   for (const s of MEXICAN_STATES) {
     if (s.aliases.some((a) => a === t)) return s.name;
   }
-  // already canonical?
   const canonical = MEXICAN_STATES.find((s) => s.name.toLowerCase() === t);
   return canonical ? canonical.name : raw.trim();
+}
+
+const DAY = 86400000;
+
+/** Filter articles by range/year/month/language/category/state. */
+export function filterArticles(articles: Article[], opts: FilterOpts): Article[] {
+  const days = opts.range === "7d" ? 7 : opts.range === "30d" ? 30 : opts.range === "90d" ? 90 : null;
+  const since = days ? Date.now() - days * DAY : null;
+  return articles.filter((a) => {
+    const t = new Date(a.published_at).getTime();
+    if (Number.isNaN(t)) return false;
+    if (since && t < since) return false;
+    if (opts.lang !== "all" && a.language !== opts.lang) return false;
+    if (opts.year && !a.published_at.startsWith(opts.year)) return false;
+    if (opts.month && !a.published_at.startsWith(opts.month)) return false;
+    if (opts.category && opts.category !== ALL_CATEGORIES && (a.incident_type ?? "general") !== opts.category) return false;
+    if (opts.state && normalizeStateName(a.state) !== opts.state) return false;
+    return true;
+  });
 }
 
 export interface Kpis {
@@ -71,110 +102,159 @@ export interface AnalyticsResult {
   topOutlets: RankedItem[];
 }
 
-const DAY = 86400000;
-
-function bucketStart(d: Date, weekly: boolean): Date {
-  const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  if (weekly) {
-    // Monday of the week
+function bucketStart(d: Date, granularity: Granularity): Date {
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth();
+  const day = d.getUTCDate();
+  if (granularity === "monthly") return new Date(Date.UTC(y, m, 1));
+  if (granularity === "weekly") {
+    const x = new Date(Date.UTC(y, m, day));
     const dow = (x.getUTCDay() + 6) % 7;
     return new Date(x.getTime() - dow * DAY);
   }
-  return x;
+  return new Date(Date.UTC(y, m, day));
 }
 
-function fmtDay(d: Date): string {
+function fmtBucket(d: Date, granularity: Granularity): string {
+  if (granularity === "monthly") return d.toISOString().slice(0, 7); // YYYY-MM
   return d.toISOString().slice(5, 10); // MM-DD
 }
 
 /**
- * Aggregate articles into KPIs, timeline, category/state/outlet rankings.
- * `range` controls the timeline granularity (daily for 7d/30d, weekly for 90d/all).
+ * Build the coverage timeline. Granularity: daily / weekly / monthly.
+ * When `stacked` is true (and category is "all"), each point carries one key
+ * per incident category for a stacked area chart.
  */
-export function aggregateAnalytics(articles: Article[], range: RangeKey): AnalyticsResult {
-  const total = articles.length;
-  const weekly = range === "90d" || range === "all";
-
-  // KPIs
-  const outletSet = new Set<string>();
-  const stateCounts = new Map<string, number>();
-  const incidentCounts = new Map<IncidentType, number>();
+export function buildTimeline(
+  articles: Article[],
+  granularity: Granularity,
+  category: CategoryFilter = ALL_CATEGORIES,
+  stacked = false
+): Array<TimelinePoint & Record<string, number | string>> {
+  const buckets = new Map<number, { total: number; byCat: Map<IncidentType, number> }>();
   for (const a of articles) {
-    if (a.source_name) outletSet.add(a.source_name);
-    const st = normalizeStateName(a.state);
-    stateCounts.set(st, (stateCounts.get(st) ?? 0) + 1);
-    const inc = (a.incident_type ?? "general") as IncidentType;
-    incidentCounts.set(inc, (incidentCounts.get(inc) ?? 0) + 1);
-  }
-  let nationalCount = stateCounts.get(NATIONAL_LABEL) ?? 0;
-  const specificStates = [...stateCounts.entries()].filter(([n]) => n !== NATIONAL_LABEL);
-  const topState =
-    specificStates.length > 0
-      ? specificStates.reduce((a, b) => (b[1] > a[1] ? b : a))
-      : null;
-  const topIncident =
-    incidentCounts.size > 0
-      ? [...incidentCounts.entries()].reduce((a, b) => (b[1] > a[1] ? b : a))
-      : null;
-  const kpis: Kpis = {
-    total,
-    outlets: outletSet.size,
-    topState: topState ? { name: topState[0], count: topState[1] } : null,
-    nationalCount,
-    topIncident: topIncident ? { key: topIncident[0], count: topIncident[1] } : null,
-  };
-
-  // Timeline (chronological buckets)
-  const bucketCounts = new Map<number, number>();
-  for (const a of articles) {
+    if (category !== ALL_CATEGORIES && (a.incident_type ?? "general") !== category) continue;
     const d = new Date(a.published_at);
     if (Number.isNaN(d.getTime())) continue;
-    const b = bucketStart(d, weekly).getTime();
-    bucketCounts.set(b, (bucketCounts.get(b) ?? 0) + 1);
+    const b = bucketStart(d, granularity).getTime();
+    const cur = buckets.get(b) ?? { total: 0, byCat: new Map() };
+    cur.total += 1;
+    const cat = (a.incident_type ?? "general") as IncidentType;
+    cur.byCat.set(cat, (cur.byCat.get(cat) ?? 0) + 1);
+    buckets.set(b, cur);
   }
-  const timeline: TimelinePoint[] = [...bucketCounts.entries()]
+  return [...buckets.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([t, count]) => ({ label: fmtDay(new Date(t)), count }));
+    .map(([t, v]) => {
+      const point: TimelinePoint & Record<string, number | string> = {
+        label: fmtBucket(new Date(t), granularity),
+        count: v.total,
+      };
+      if (stacked) {
+        for (const [cat, n] of v.byCat) point[cat] = n;
+      }
+      return point;
+    });
+}
 
-  // Category breakdown with pct
-  const byCategory: CategorySlice[] = [...incidentCounts.entries()]
+/** Category breakdown (optionally for one state). */
+export function categoryBreakdown(articles: Article[], state?: string): CategorySlice[] {
+  const counts = new Map<IncidentType, number>();
+  let total = 0;
+  for (const a of articles) {
+    if (state && normalizeStateName(a.state) !== state) continue;
+    total += 1;
+    const cat = (a.incident_type ?? "general") as IncidentType;
+    counts.set(cat, (counts.get(cat) ?? 0) + 1);
+  }
+  return [...counts.entries()]
     .map(([key, count]) => ({ key, count, pct: total ? Math.round((count / total) * 1000) / 10 : 0 }))
     .sort((a, b) => b.count - a.count);
+}
 
-  // State distribution (all 32 states + National, zero-filled, ranked)
+/** State distribution (optionally category-filtered) — all 32 states + National. */
+export function stateDistribution(articles: Article[], category: CategoryFilter = ALL_CATEGORIES): RankedItem[] {
+  const counts = new Map<string, number>();
+  let total = 0;
+  for (const a of articles) {
+    if (category !== ALL_CATEGORIES && (a.incident_type ?? "general") !== category) continue;
+    total += 1;
+    const st = normalizeStateName(a.state);
+    counts.set(st, (counts.get(st) ?? 0) + 1);
+  }
   const allStates = [...MEXICAN_STATES.map((s) => s.name), NATIONAL_LABEL];
-  const byState: RankedItem[] = allStates
+  return allStates
     .map((name) => {
-      const count = stateCounts.get(name) ?? 0;
+      const count = counts.get(name) ?? 0;
       return { name, count, pct: total ? Math.round((count / total) * 1000) / 10 : 0 };
     })
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-
-  // Top 10 outlets
-  const outletCounts = new Map<string, number>();
-  for (const a of articles) {
-    if (!a.source_name) continue;
-    outletCounts.set(a.source_name, (outletCounts.get(a.source_name) ?? 0) + 1);
-  }
-  const topOutlets: RankedItem[] = [...outletCounts.entries()]
-    .map(([name, count]) => ({ name, count, pct: total ? Math.round((count / total) * 1000) / 10 : 0 }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-    .slice(0, 10);
-
-  return { kpis, timeline, byCategory, byState, topOutlets };
 }
 
-/** Filter articles by range + language (shared by page and CSV export). */
-export function filterArticles(
+/** Top-N ranked list (outlets or states) with optional category filter. */
+export function topRanked(
   articles: Article[],
-  range: RangeKey,
-  lang: LangKey
-): Article[] {
-  const days = range === "7d" ? 7 : range === "30d" ? 30 : range === "90d" ? 90 : null;
-  const since = days ? Date.now() - days * DAY : null;
-  return articles.filter((a) => {
-    if (since && new Date(a.published_at).getTime() < since) return false;
-    if (lang !== "all" && a.language !== lang) return false;
-    return true;
-  });
+  key: "source_name" | "state",
+  n: number,
+  category: CategoryFilter = ALL_CATEGORIES
+): RankedItem[] {
+  const counts = new Map<string, number>();
+  let total = 0;
+  for (const a of articles) {
+    if (category !== ALL_CATEGORIES && (a.incident_type ?? "general") !== category) continue;
+    total += 1;
+    const name = key === "state" ? normalizeStateName(a.state) : a.source_name;
+    if (!name) continue;
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([name, count]) => ({ name, count, pct: total ? Math.round((count / total) * 1000) / 10 : 0 }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    .slice(0, n);
+}
+
+/** Full aggregate for the global KPI cards + default charts. */
+export function aggregateAnalytics(articles: Article[], range: RangeKey, granularity: Granularity = "daily"): AnalyticsResult {
+  const total = articles.length;
+  const weekly = range === "90d" || range === "all";
+  const outletSet = new Set<string>();
+  for (const a of articles) if (a.source_name) outletSet.add(a.source_name);
+
+  const byState = stateDistribution(articles);
+  const nationalCount = byState.find((s) => s.name === NATIONAL_LABEL)?.count ?? 0;
+  const specific = byState.filter((s) => s.name !== NATIONAL_LABEL && s.count > 0);
+  const topState = specific.length > 0 ? specific[0] : null;
+
+  const byCategory = categoryBreakdown(articles);
+  const topIncident = byCategory.length > 0 ? { key: byCategory[0].key, count: byCategory[0].count } : null;
+
+  return {
+    kpis: {
+      total,
+      outlets: outletSet.size,
+      topState: topState ? { name: topState.name, count: topState.count } : null,
+      nationalCount,
+      topIncident,
+    },
+    timeline: buildTimeline(articles, weekly ? "weekly" : granularity),
+    byCategory,
+    byState,
+    topOutlets: topRanked(articles, "source_name", 10),
+  };
+}
+
+/** Distinct years / months present in the dataset, for the toolbar selectors. */
+export function yearMonthOptions(articles: Article[]): { years: string[]; months: string[] } {
+  const years = new Set<string>();
+  const months = new Set<string>();
+  for (const a of articles) {
+    const d = new Date(a.published_at);
+    if (Number.isNaN(d.getTime())) continue;
+    years.add(String(d.getUTCFullYear()));
+    months.add(d.toISOString().slice(0, 7));
+  }
+  return {
+    years: [...years].sort((a, b) => b.localeCompare(a)),
+    months: [...months].sort((a, b) => b.localeCompare(a)),
+  };
 }

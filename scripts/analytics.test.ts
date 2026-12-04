@@ -5,10 +5,14 @@
 
 import {
   aggregateAnalytics,
+  buildTimeline,
+  categoryBreakdown,
   filterArticles,
   mapVectorNameToState,
   NATIONAL_LABEL,
   normalizeStateName,
+  stateDistribution,
+  ALL_CATEGORIES,
   type LangKey,
   type RangeKey,
 } from "../src/lib/analytics";
@@ -83,12 +87,45 @@ const sample: Article[] = [
 }
 
 {
-  const r7 = aggregateAnalytics(filterArticles(sample, "7d" as RangeKey, "all" as LangKey), "7d");
+  const base = { range: "7d" as RangeKey, lang: "all" as LangKey };
+  const r7 = aggregateAnalytics(filterArticles(sample, base), "7d");
   check("7d timeline uses daily buckets (3 recent days)", r7.timeline.length === 3);
-  const filtered = filterArticles(sample, "7d" as RangeKey, "all" as LangKey);
-  check("filterArticles 7d keeps 3", filtered.length === 3);
-  const enOnly = filterArticles(sample, "all", "en");
+  check("filterArticles 7d keeps 3", filterArticles(sample, base).length === 3);
+  const enOnly = filterArticles(sample, { range: "all", lang: "en" });
   check("lang=es/en filter works", enOnly.length === 1 && enOnly[0].language === "en");
+
+  // ── year / month filtering ──
+  const y2026 = filterArticles(sample, { range: "all", lang: "all", year: "2026" });
+  check("year filter keeps all 2026 rows", y2026.length === sample.length);
+  const y2025 = filterArticles(sample, { range: "all", lang: "all", year: "2025" });
+  check("year=2025 keeps 0 rows", y2025.length === 0);
+  const m = new Date(now).toISOString().slice(0, 7);
+  const expectedMonth = sample.filter((a) => a.published_at.startsWith(m)).length;
+  const thisMonth = filterArticles(sample, { range: "all", lang: "all", month: m });
+  check("month filter keeps exactly the current-month rows", thisMonth.length === expectedMonth && thisMonth.every((a) => a.published_at.startsWith(m)));
+
+  // ── category-by-state cross-filter ──
+  const gro = categoryBreakdown(sample, "Guerrero");
+  check("category breakdown for Guerrero = killing 1 + attack 1",
+    gro.length === 2 && gro.find((c) => c.key === "killing")?.count === 1 && gro.find((c) => c.key === "violence_attack")?.count === 1);
+  const allCats = categoryBreakdown(sample);
+  check("unfiltered category breakdown totals 5", allCats.reduce((s, c) => s + c.count, 0) === 5);
+  const stateDist = stateDistribution(filterArticles(sample, { range: "all", lang: "all", category: "censorship_surveillance" }));
+  check("state distribution with category filter: CDMX 1 + Jalisco 1 + National 0",
+    stateDist.find((s) => s.name === "CDMX")?.count === 1 && stateDist.find((s) => s.name === "Jalisco")?.count === 1);
+
+  // ── timeline granularity ──
+  const daily = buildTimeline(sample, "daily");
+  const weekly = buildTimeline(sample, "weekly");
+  const monthly = buildTimeline(sample, "monthly");
+  check("daily buckets = 5 distinct days", daily.length === 5);
+  check("weekly buckets collapse same-week days", weekly.length < daily.length);
+  const expectedMonths = new Set(sample.map((a) => a.published_at.slice(0, 7))).size;
+  check("monthly buckets = distinct months in sample", monthly.length === expectedMonths);
+  check("monthly label is YYYY-MM", /^\d{4}-\d{2}$/.test(monthly[monthly.length - 1]?.label ?? ""));
+  const stacked = buildTimeline(sample, "daily", ALL_CATEGORIES, true);
+  check("stacked points carry per-category keys",
+    typeof stacked[0].killing === "number" || Object.keys(stacked[0]).some((k) => k !== "label" && k !== "count"));
 }
 
 // ── vector map: all 32 locations map to canonical state keys ──
