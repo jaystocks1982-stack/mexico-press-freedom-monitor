@@ -22,6 +22,10 @@ export function Footer() {
             {dict.navDevBlog}
           </Link>
           {" · "}
+          <Link href="/analytics" className="font-medium underline-offset-4 hover:underline">
+            {dict.navAnalytics}
+          </Link>
+          {" · "}
           {dict.copyright} · {dict.footerRights}{" "}
           <button
             type="button"

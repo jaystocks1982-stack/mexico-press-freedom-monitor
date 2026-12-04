@@ -33,6 +33,9 @@ export function Header() {
           <Link href="/dev-blog" className="btn hidden sm:inline-flex">
             {dict.navDevBlog}
           </Link>
+          <Link href="/analytics" className="btn hidden sm:inline-flex">
+            {dict.navAnalytics}
+          </Link>
           <div
             role="group"
             aria-label="Language"
