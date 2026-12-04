@@ -7,6 +7,7 @@ import {
   aggregateAnalytics,
   buildTimeline,
   categoryBreakdown,
+  computeBubbleData,
   filterArticles,
   mapVectorNameToState,
   NATIONAL_LABEL,
@@ -126,6 +127,34 @@ const sample: Article[] = [
   const stacked = buildTimeline(sample, "daily", ALL_CATEGORIES, true);
   check("stacked points carry per-category keys",
     typeof stacked[0].killing === "number" || Object.keys(stacked[0]).some((k) => k !== "label" && k !== "count"));
+}
+
+// ── bubble chart data (byState + byOutlet) ──
+{
+  const bubbles = computeBubbleData(sample, "state");
+  const gro = bubbles.find((b) => b.label === "Guerrero");
+  check("byState: Guerrero x=2 (total), y=1 (one outlet), z=2 (severe)",
+    !!gro && gro.x === 2 && gro.y === 1 && gro.z === 2);
+  check("byState: dominant category is killing or violence_attack",
+    !!gro && (gro.dominantCategory === "killing" || gro.dominantCategory === "violence_attack"));
+  check("byState: National / Federal excluded by default",
+    !bubbles.some((b) => b.label === NATIONAL_LABEL));
+  check("byState: includeNational adds it",
+    computeBubbleData(sample, "state", true).some((b) => b.label === NATIONAL_LABEL));
+  const killingOnly = computeBubbleData(sample, "state", false, "killing");
+  const groK = killingOnly.find((b) => b.label === "Guerrero");
+  check("byState: single non-severe… killing filter → z = severe count still (killing is severe)",
+    !!groK && groK.z === 1);
+  const censOnly = computeBubbleData(sample, "state", false, "censorship_surveillance");
+  check("byState: non-severe category filter → z falls back to total",
+    censOnly.every((b) => b.z === b.x));
+
+  const outlets = computeBubbleData(sample, "outlet");
+  const proc = outlets.find((b) => b.label === "Proceso");
+  check("byOutlet: Proceso x=2, y=1 state, z=2 severe",
+    !!proc && proc.x === 2 && proc.y === 1 && proc.z === 2);
+  check("byOutlet: capped at 25", outlets.length <= 25);
+  check("byOutlet: sorted by x desc", outlets.every((b, i, arr) => i === 0 || arr[i - 1].x >= b.x));
 }
 
 // ── vector map: all 32 locations map to canonical state keys ──

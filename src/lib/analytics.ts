@@ -243,6 +243,70 @@ export function aggregateAnalytics(articles: Article[], range: RangeKey, granula
   };
 }
 
+export interface BubblePoint {
+  label: string;
+  x: number; // total articles in the group
+  y: number; // distinct outlets (byState) or distinct states (byOutlet)
+  z: number; // bubble size: severe violence (killing + violence_attack)
+  dominantCategory: IncidentType;
+  total: number;
+}
+
+const SEVERE: IncidentType[] = ["killing", "violence_attack"];
+
+/**
+ * Multi-dimensional bubble chart data.
+ *  - mode "state":  x = total articles per state, y = distinct outlets covering
+ *    it, z = severe-violence count, fill = dominant category.
+ *  - mode "outlet": x = total articles per outlet (top 25), y = distinct states
+ *    covered, z = severe-violence count, fill = dominant category.
+ * When a single non-severe category filter is active, z falls back to the
+ * total (so the bubble still reflects volume under that lens).
+ */
+export function computeBubbleData(
+  articles: Article[],
+  mode: "state" | "outlet",
+  includeNational = false,
+  category: CategoryFilter = ALL_CATEGORIES
+): BubblePoint[] {
+  const groups = new Map<string, { total: number; severe: number; cats: Map<IncidentType, number>; others: Set<string> }>();
+  for (const a of articles) {
+    if (category !== ALL_CATEGORIES && (a.incident_type ?? "general") !== category) continue;
+    const label =
+      mode === "state" ? normalizeStateName(a.state) : a.source_name ?? "—";
+    if (mode === "state" && label === NATIONAL_LABEL && !includeNational) continue;
+    const g = groups.get(label) ?? { total: 0, severe: 0, cats: new Map(), others: new Set() };
+    g.total += 1;
+    const cat = (a.incident_type ?? "general") as IncidentType;
+    if (SEVERE.includes(cat)) g.severe += 1;
+    g.cats.set(cat, (g.cats.get(cat) ?? 0) + 1);
+    const other = mode === "state" ? a.source_name : normalizeStateName(a.state);
+    if (other) g.others.add(other);
+    groups.set(label, g);
+  }
+  const fallbackZ = category !== ALL_CATEGORIES && !SEVERE.includes(category as IncidentType);
+  const points: BubblePoint[] = [...groups.entries()].map(([label, g]) => {
+    let dominant: IncidentType = "general";
+    let best = -1;
+    for (const [cat, n] of g.cats) {
+      if (n > best || (n === best && cat < dominant)) {
+        best = n;
+        dominant = cat;
+      }
+    }
+    return {
+      label,
+      x: g.total,
+      y: g.others.size,
+      z: fallbackZ ? g.total : g.severe,
+      dominantCategory: dominant,
+      total: g.total,
+    };
+  });
+  points.sort((a, b) => b.x - a.x || b.z - b.z);
+  return mode === "outlet" ? points.slice(0, 25) : points;
+}
+
 /** Distinct years / months present in the dataset, for the toolbar selectors. */
 export function yearMonthOptions(articles: Article[]): { years: string[]; months: string[] } {
   const years = new Set<string>();

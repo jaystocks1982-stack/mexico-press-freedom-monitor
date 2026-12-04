@@ -10,18 +10,24 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  LabelList,
   Legend,
   Pie,
   PieChart,
   ResponsiveContainer,
+  Scatter,
+  ScatterChart,
   Tooltip,
   XAxis,
   YAxis,
+  ZAxis,
 } from "recharts";
+import { useRouter } from "next/navigation";
 
 import {
   ALL_CATEGORIES,
   buildTimeline,
+  computeBubbleData,
   categoryBreakdown,
   filterArticles,
   stateDistribution,
@@ -161,6 +167,7 @@ export function AnalyticsDashboard({
   const downloadAll = async () => {
     const names: Record<string, string> = {
       map: `mpm-mexico-map-${category}-${year || range}.png`,
+      bubble: `mpm-bubble-${bubbleMode}-${bubbleCat}-${bubblePeriod}-${range}.png`,
       timeline: `mpm-timeline-${range}.png`,
       category: `mpm-category-${range}.png`,
       states: `mpm-top-states-${range}.png`,
@@ -231,6 +238,26 @@ export function AnalyticsDashboard({
 
   const topStatesData = useMemo(() => topRanked(articles, "state", topN, topCat), [articles, topN, topCat]);
   const topOutletsData = useMemo(() => topRanked(articles, "source_name", topN, topCat), [articles, topN, topCat]);
+
+  // ── bubble chart local controls ──
+  const [bubbleMode, setBubbleMode] = useState<"state" | "outlet">("state");
+  const [bubbleNational, setBubbleNational] = useState(false);
+  const [bubbleCat, setBubbleCat] = useState<CategoryFilter | "global">("global");
+  const [bubblePeriod, setBubblePeriod] = useState<string>("global");
+  const bubbleArticles = useMemo(
+    () =>
+      filterArticles(allArticles, {
+        ...resolvePeriod(bubblePeriod),
+        lang,
+        category: bubbleCat === "global" ? category : bubbleCat,
+      }),
+    [allArticles, bubblePeriod, lang, bubbleCat, category, range, year, month]
+  );
+  const bubbleData = useMemo(
+    () => computeBubbleData(bubbleArticles, bubbleMode, bubbleNational, bubbleCat === "global" ? ALL_CATEGORIES : bubbleCat),
+    [bubbleArticles, bubbleMode, bubbleNational, bubbleCat]
+  );
+  const router = useRouter();
 
   const catLabel = (c: CategoryFilter) => (c === ALL_CATEGORIES ? dict.allCategories : dict.incidents[c as IncidentType]);
   const periodLabel = (sel: string) =>
@@ -317,6 +344,96 @@ export function AnalyticsDashboard({
             >
               <div className="min-h-[420px] sm:min-h-[560px]">
                 <MexicoMap byState={mapData} />
+              </div>
+            </ChartCard>
+
+            {/* Bubble chart: state risk matrix / outlet reach */}
+            <ChartCard
+              cardRef={register("bubble")}
+              title={bubbleMode === "state" ? a.bubbleState : a.bubbleOutlet}
+              label="BUBBLE"
+              footer={credit}
+              pngName={`mpm-bubble-${bubbleMode}-${bubbleCat}-${bubblePeriod}-${range}.png`}
+              controls={
+                <>
+                  <div className="flex rounded-md border border-neutral-300 dark:border-neutral-700">
+                    {(["state", "outlet"] as const).map((m) => (
+                      <button key={m} type="button" onClick={() => setBubbleMode(m)} className={pillCls(bubbleMode === m) + " !rounded-none first:!rounded-l-md last:!rounded-r-md !border-0"}>
+                        {m === "state" ? a.byState : a.byOutlet}
+                      </button>
+                    ))}
+                  </div>
+                  {bubbleMode === "state" && (
+                    <button type="button" onClick={() => setBubbleNational((v) => !v)} className={pillCls(bubbleNational)}>
+                      {a.includeNational}
+                    </button>
+                  )}
+                  <select className={selectCls} value={bubbleCat} onChange={(e) => setBubbleCat(e.target.value as CategoryFilter | "global")}>
+                    <option value="global">{a.followGlobal} · {catLabel(category)}</option>
+                    {CATEGORIES.filter((c) => c !== ALL_CATEGORIES).map((c) => <option key={c} value={c}>{catLabel(c)}</option>)}
+                  </select>
+                  <select className={selectCls} value={bubblePeriod} onChange={(e) => setBubblePeriod(e.target.value)}>
+                    {periodOpts.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
+                  </select>
+                </>
+              }
+            >
+              <div className="h-96 sm:h-[28rem]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ScatterChart margin={{ left: 4, right: 16, top: 8, bottom: 8 }}>
+                    <CartesianGrid stroke={gridColor} strokeDasharray="2 4" />
+                    <XAxis
+                      type="number"
+                      dataKey="x"
+                      name={a.totalReports}
+                      allowDecimals={false}
+                      tick={{ fontSize: 10, fill: axisColor, className: "tabular-nums" }}
+                      stroke={gridColor}
+                      label={{ value: a.totalReports, position: "insideBottomRight", offset: -4, fontSize: 10, fill: axisColor }}
+                    />
+                    <YAxis
+                      type="number"
+                      dataKey="y"
+                      name={bubbleMode === "state" ? a.distinctOutlets : a.distinctStates}
+                      allowDecimals={false}
+                      tick={{ fontSize: 10, fill: axisColor, className: "tabular-nums" }}
+                      stroke={gridColor}
+                      label={{ value: bubbleMode === "state" ? a.distinctOutlets : a.distinctStates, angle: -90, position: "insideLeft", fontSize: 10, fill: axisColor }}
+                    />
+                    <ZAxis type="number" dataKey="z" range={[80, 1000]} name={a.severe} />
+                    <Tooltip
+                      content={
+                        <BubbleTip
+                          dark={dark}
+                          mode={bubbleMode}
+                          a={a}
+                          dict={dict}
+                        />
+                      }
+                    />
+                    <Scatter
+                      data={bubbleData}
+                      onClick={(p: any) => {
+                        if (bubbleMode === "state" && p?.label) {
+                          router.push(`/?state=${encodeURIComponent(p.label)}`);
+                        }
+                      }}
+                    >
+                      {bubbleData.map((p) => (
+                        <Cell
+                          key={p.label}
+                          fill={CATEGORY_COLORS[p.dominantCategory]}
+                          fillOpacity={0.5}
+                          stroke={CATEGORY_COLORS[p.dominantCategory]}
+                          strokeWidth={1.5}
+                        />
+                      ))}
+                    </Scatter>
+                    <Scatter data={bubbleData.slice(0, 6)} isAnimationActive={false}>
+                      <LabelList dataKey="label" position="top" style={{ fontSize: 10, fill: axisColor }} />
+                    </Scatter>
+                  </ScatterChart>
+                </ResponsiveContainer>
               </div>
             </ChartCard>
 
@@ -493,6 +610,30 @@ export function AnalyticsDashboard({
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+function BubbleTip({ active, payload, dark, mode, a, dict }: any) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0].payload;
+  return (
+    <div
+      className="rounded-lg border px-3 py-2 text-xs shadow-lg backdrop-blur"
+      style={{
+        background: dark ? "rgba(22,24,29,0.92)" : "rgba(255,255,255,0.94)",
+        borderColor: dark ? "#2c313b" : "#e5e7eb",
+      }}
+    >
+      <p className="mb-1 font-semibold">{p.label}</p>
+      <p className="tabular-nums">{a.totalReports}: <b>{p.x}</b></p>
+      <p className="tabular-nums">{mode === "state" ? a.distinctOutlets : a.distinctStates}: <b>{p.y}</b></p>
+      <p className="tabular-nums">{a.severe}: <b>{p.z}</b></p>
+      <p className="flex items-center gap-1.5 tabular-nums">
+        {a.dominantCategory}:
+        <span className="h-2 w-2 rounded-full" style={{ background: CATEGORY_COLORS[p.dominantCategory as IncidentType] }} />
+        <b>{dict.incidents[p.dominantCategory as IncidentType]}</b>
+      </p>
     </div>
   );
 }
