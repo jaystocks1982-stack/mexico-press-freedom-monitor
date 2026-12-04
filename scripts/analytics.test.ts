@@ -6,11 +6,14 @@
 import {
   aggregateAnalytics,
   filterArticles,
+  mapVectorNameToState,
   NATIONAL_LABEL,
   normalizeStateName,
   type LangKey,
   type RangeKey,
 } from "../src/lib/analytics";
+import { MEXICAN_STATES } from "../src/lib/scraper/tags";
+import { MEXICO_LOCATIONS } from "../src/lib/mexicoGeo";
 import type { Article } from "../src/lib/types";
 
 let pass = 0;
@@ -86,6 +89,19 @@ const sample: Article[] = [
   check("filterArticles 7d keeps 3", filtered.length === 3);
   const enOnly = filterArticles(sample, "all", "en");
   check("lang=es/en filter works", enOnly.length === 1 && enOnly[0].language === "en");
+}
+
+// ── vector map: all 32 locations map to canonical state keys ──
+{
+  const canonical = new Set(MEXICAN_STATES.map((s) => s.name));
+  check("vector map has exactly 32 locations", MEXICO_LOCATIONS.length === 32);
+  const mapped = MEXICO_LOCATIONS.map((l) => mapVectorNameToState(l.name));
+  check("every vector location maps to a canonical state name",
+    mapped.every((m) => canonical.has(m)));
+  check("vector set covers all 32 canonical states",
+    new Set(mapped).size === 32);
+  check('"Mexico City" → CDMX and "México" → Estado de México',
+    mapVectorNameToState("Mexico City") === "CDMX" && mapVectorNameToState("México") === "Estado de México");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

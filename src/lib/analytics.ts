@@ -12,6 +12,19 @@ export type LangKey = "all" | "en" | "es";
 
 export const NATIONAL_LABEL = "National / Federal";
 
+/**
+ * Map a vector-map location label (@svg-maps/mexico) to our canonical state
+ * name. "Mexico City" → CDMX, "México" → Estado de México, others by name.
+ */
+export function mapVectorNameToState(vectorName: string): string {
+  const t = vectorName.trim();
+  if (t === "Mexico City" || t === "Ciudad de México") return "CDMX";
+  if (t === "México" || t === "Mexico") return "Estado de México";
+  const canonical = MEXICAN_STATES.find((s) => s.name === t);
+  if (canonical) return canonical.name;
+  return normalizeStateName(t);
+}
+
 /** Canonical state name from any stored variant (CDMX/Ciudad de México, Edomex/…, null…). */
 export function normalizeStateName(raw: string | null | undefined): string {
   if (!raw) return NATIONAL_LABEL;
