@@ -182,10 +182,26 @@ async function handle(request: NextRequest) {
   });
 }
 
+/** Wrap the handler so any unexpected failure returns descriptive JSON, never a bare 500. */
+async function safeHandle(request: NextRequest) {
+  try {
+    return await handle(request);
+  } catch (e) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+        route: "/api/alerts/send",
+      },
+      { status: 500 }
+    );
+  }
+}
+
 export async function GET(request: NextRequest) {
-  return handle(request);
+  return safeHandle(request);
 }
 
 export async function POST(request: NextRequest) {
-  return handle(request);
+  return safeHandle(request);
 }

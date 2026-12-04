@@ -1,9 +1,9 @@
-name: Scrape Mexico Press Freedom Monitor
+name: Scrape Mexico Press Freedom Monitor (manual only)
 
+# Scheduled scrapes now run natively via Vercel Pro crons (vercel.json:
+# /api/scrape every 2 hours, 0 */2 * * *). This workflow is kept for manual
+# runs only, so the two schedulers never overlap.
 on:
-  schedule:
-    # Every 15 minutes
-    - cron: "*/15 * * * *"
   workflow_dispatch: # manual trigger from the Actions tab
 
 permissions: {}

@@ -1,9 +1,9 @@
-name: Send Daily Press-Freedom Digest
+name: Send Daily Press-Freedom Digest (manual only)
 
+# Scheduled digests now run natively via Vercel Pro crons (vercel.json:
+# /api/alerts/send at 0 13 * * * UTC = 7:00 AM Mexico City). This workflow is
+# kept for manual runs only, so digests are never sent twice.
 on:
-  schedule:
-    # 14:00 UTC = 8:00 AM Mexico City (CST)
-    - cron: "0 14 * * *"
   workflow_dispatch: # manual trigger from the Actions tab
 
 permissions: {}
