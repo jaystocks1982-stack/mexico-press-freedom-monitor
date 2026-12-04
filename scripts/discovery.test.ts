@@ -7,6 +7,7 @@
 
 import { extractBingCanonical } from "../src/lib/bingNews";
 import { gdeltDateToIso, gdeltRequestUrl, GDELT_QUERIES } from "../src/lib/gdelt";
+import { publisherFromUrl } from "../src/lib/scraper/fetch";
 
 let pass = 0;
 let fail = 0;
@@ -56,10 +57,39 @@ check(
   })()
 );
 
-// GDELT queries stay Mexico-anchored
+// GDELT queries stay Mexico-anchored (sourcecountry:MX, "Mexico", or Mexican domainis: sweep)
 check(
-  "every gdelt query anchors Mexico (sourcecountry:MX or 'Mexico')",
-  GDELT_QUERIES.every((q) => /sourcecountry:MX|"Mexico"|Mexico/i.test(q.q))
+  "every gdelt query anchors Mexico (sourcecountry:MX / Mexico / Mexican domainis)",
+  GDELT_QUERIES.every((q) => /sourcecountry:MX|"Mexico"|Mexico|domainis:/i.test(q.q))
+);
+
+// domain sweep is flagged mexicoScoped and capped at 100 records
+check(
+  "oem/magazine domain sweep query is mexicoScoped with maxrecords=100",
+  (() => {
+    const q = GDELT_QUERIES.find((x) => x.q.includes("domainis:oem.com.mx"));
+    if (!q || !q.mexicoScoped || q.maxRecords !== 100) return false;
+    const u = new URL(gdeltRequestUrl(q.q, q.maxRecords));
+    return u.searchParams.get("maxrecords") === "100";
+  })()
+);
+
+// OEM path → regional paper name mapping
+check(
+  "oem.com.mx/elsoldesinaloa → El Sol de Sinaloa",
+  publisherFromUrl("https://oem.com.mx/elsoldesinaloa/noticia/123") === "El Sol de Sinaloa"
+);
+check(
+  "oem.com.mx/diariodexalapa → Diario de Xalapa",
+  publisherFromUrl("https://oem.com.mx/diariodexalapa/noticia/456") === "Diario de Xalapa"
+);
+check(
+  "noroeste.com.mx → Noroeste",
+  publisherFromUrl("https://www.noroeste.com.mx/sinaloa/nota/1") === "Noroeste"
+);
+check(
+  "reforma.com → Reforma",
+  publisherFromUrl("https://www.reforma.com/portada/nota/2") === "Reforma"
 );
 
 // GDELT seendate conversion

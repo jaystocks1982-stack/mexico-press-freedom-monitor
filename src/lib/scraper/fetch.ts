@@ -173,7 +173,6 @@ const PUBLISHER_BY_DOMAIN: Record<string, string> = {
   "contralinea.com.mx": "Contralínea",
   "r3d.mx": "R3D",
   "informador.mx": "El Informador",
-  "debate.com.mx": "Debate",
   "vanguardia.com.mx": "Vanguardia",
   "elsiglodetorreon.com.mx": "El Siglo de Torreón",
   "yucatan.com.mx": "Diario de Yucatán",
@@ -198,12 +197,61 @@ const PUBLISHER_BY_DOMAIN: Record<string, string> = {
   "theguardian.com": "The Guardian",
   "mexiconewsdaily.com": "Mexico News Daily",
   "infobae.com": "Infobae",
+  "reforma.com": "Reforma",
+  "elnorte.com": "El Norte",
+  "noroeste.com.mx": "Noroeste",
+  "debate.com.mx": "Debate",
+  "nexos.com.mx": "Nexos",
+  "letraslibres.com": "Letras Libres",
+  "oem.com.mx": "OEM",
 };
 
-/** Derive a clean publisher name from a canonical URL. */
+/** OEM regional paper slugs (oem.com.mx/<slug>/…) → human-readable outlet names. */
+const OEM_PAPER_NAMES: Record<string, string> = {
+  elsoldemexico: "El Sol de México",
+  elsoldesinaloa: "El Sol de Sinaloa",
+  elsoldeacapulco: "El Sol de Acapulco",
+  elsoldezacatecas: "El Sol de Zacatecas",
+  elsoldetoluca: "El Sol de Toluca",
+  elsoldelapaz: "El Sol de La Paz",
+  elsoldehidalgo: "El Sol de Hidalgo",
+  elsoldepuebla: "El Sol de Puebla",
+  elsoldequeretaro: "El Sol de Querétaro",
+  elsoldetijuana: "El Sol de Tijuana",
+  elsoldemorelia: "El Sol de Morelia",
+  elsoldeoaxaca: "El Sol de Oaxaca",
+  elsoldeguanajuato: "El Sol de Guanajuato",
+  elsoldeveracruz: "El Sol de Veracruz",
+  diariodexalapa: "Diario de Xalapa",
+  elheraldodejuarez: "El Heraldo de Juárez",
+  elheraldodetabasco: "El Heraldo de Tabasco",
+  elheraldodechihuahua: "El Heraldo de Chihuahua",
+  elheraldodetampico: "El Heraldo de Tampico",
+  "esto.com.mx": "ESTO",
+  deportes: "ESTO Deportes",
+};
+
+function prettifySlug(slug: string): string {
+  return slug
+    .split(/[-_]/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
+/** Derive a clean publisher name from a canonical URL. For oem.com.mx paths,
+ *  map the first path segment to the regional paper (e.g. elsoldesinaloa →
+ *  "El Sol de Sinaloa"). */
 export function publisherFromUrl(url: string): string | null {
   try {
-    const host = new URL(url).hostname.replace(/^www\./, "");
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, "");
+    if (host === "oem.com.mx" || host.endsWith(".oem.com.mx")) {
+      const seg = u.pathname.split("/").filter(Boolean)[0] ?? "";
+      if (seg && OEM_PAPER_NAMES[seg.toLowerCase()]) return OEM_PAPER_NAMES[seg.toLowerCase()];
+      if (seg) return prettifySlug(seg);
+      return "OEM";
+    }
     if (PUBLISHER_BY_DOMAIN[host]) return PUBLISHER_BY_DOMAIN[host];
     for (const [domain, name] of Object.entries(PUBLISHER_BY_DOMAIN)) {
       if (host.endsWith("." + domain)) return name;

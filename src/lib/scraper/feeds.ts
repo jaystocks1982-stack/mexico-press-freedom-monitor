@@ -44,6 +44,9 @@ export const BUILTIN_FEEDS: FeedTarget[] = [
   { name: "El Universal", url: "https://www.eluniversal.com.mx/arc/outboundfeeds/rss/", type: "national", language: "es" },
   { name: "La Jornada", url: "https://www.jornada.com.mx/rss/edicion.xml", type: "national", language: "es" },
   { name: "Infobae", url: "https://www.infobae.com/arc/outboundfeeds/rss/", type: "international", language: "es" },
+  { name: "Reforma", url: "https://www.reforma.com/rss/portada.xml", type: "national", language: "es" },
+  { name: "Nexos", url: "https://www.nexos.com.mx/?feed=rss2", type: "national", language: "es" },
+  { name: "Letras Libres", url: "https://letraslibres.com/feed/", type: "national", language: "es" },
 
   // ── Regional & border outlets (state-level coverage) ──────────────────────
   { name: "El Informador (Guadalajara, Jalisco)", url: "https://www.informador.mx/rss/ultimas-noticias.xml", type: "regional", language: "es" },
@@ -54,6 +57,10 @@ export const BUILTIN_FEEDS: FeedTarget[] = [
   { name: "Diario de Juárez (Chihuahua)", url: "https://diario.mx/jrz/media/sitemaps/rss.xml", type: "regional", language: "es" },
   { name: "Diario de Xalapa (Veracruz)", url: "https://www.diariodexalapa.com/feed/", type: "regional", language: "es" },
   { name: "El Imparcial (Sonora)", url: "https://www.elimparcial.com/feed/", type: "regional", language: "es" },
+  { name: "El Noroeste (Sinaloa)", url: "https://www.noroeste.com.mx/rss/nacional.xml", type: "regional", language: "es" },
+  { name: "El Norte (Nuevo León)", url: "https://www.elnorte.com/rss/portada.xml", type: "regional", language: "es" },
+  // OEM's 42 regional papers (oem.com.mx/…) don't expose public RSS (403/404),
+  // so their coverage is captured via the GDELT domainis:oem.com.mx sweep.
 
   // ── English-language Mexico coverage ──────────────────────────────────────
   { name: "The Guardian — Mexico", url: "https://www.theguardian.com/world/mexico/rss", type: "international", language: "en" },

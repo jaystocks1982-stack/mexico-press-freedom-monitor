@@ -265,6 +265,9 @@ insert into public.sources (name, url, type, language, active) values
   ('El Universal', 'https://www.eluniversal.com.mx/arc/outboundfeeds/rss/', 'national', 'es', true),
   ('La Jornada', 'https://www.jornada.com.mx/rss/edicion.xml', 'national', 'es', true),
   ('Infobae', 'https://www.infobae.com/arc/outboundfeeds/rss/', 'international', 'es', true),
+  ('Reforma', 'https://www.reforma.com/rss/portada.xml', 'national', 'es', true),
+  ('Nexos', 'https://www.nexos.com.mx/?feed=rss2', 'national', 'es', true),
+  ('Letras Libres', 'https://letraslibres.com/feed/', 'national', 'es', true),
   ('El Informador (Guadalajara, Jalisco)', 'https://www.informador.mx/rss/ultimas-noticias.xml', 'regional', 'es', true),
   ('Debate (Sinaloa)', 'https://www.debate.com.mx/rss/feed.xml', 'regional', 'es', true),
   ('Vanguardia (Coahuila)', 'https://vanguardia.com.mx/rss.xml', 'regional', 'es', true),
@@ -273,6 +276,8 @@ insert into public.sources (name, url, type, language, active) values
   ('Diario de Juárez (Chihuahua)', 'https://diario.mx/jrz/media/sitemaps/rss.xml', 'regional', 'es', true),
   ('Diario de Xalapa (Veracruz)', 'https://www.diariodexalapa.com/feed/', 'regional', 'es', true),
   ('El Imparcial (Sonora)', 'https://www.elimparcial.com/feed/', 'regional', 'es', true),
+  ('El Noroeste (Sinaloa)', 'https://www.noroeste.com.mx/rss/nacional.xml', 'regional', 'es', true),
+  ('El Norte (Nuevo León)', 'https://www.elnorte.com/rss/portada.xml', 'regional', 'es', true),
   ('The Guardian — Mexico', 'https://www.theguardian.com/world/mexico/rss', 'international', 'en', true),
   ('Mexico News Daily', 'https://mexiconewsdaily.com/feed/', 'international', 'en', true)
 on conflict (url) do update set active = true;

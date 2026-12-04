@@ -113,12 +113,25 @@ const MEXICAN_HOSTS = new Set(
   }).filter(Boolean)
 );
 
-/** Is this URL verifiably from a Mexican source (.mx or a configured outlet)? */
+/** Configured Mexican newsrooms on non-.mx domains (trusted Mexico sources). */
+const MEXICAN_NEWSROOM_HOSTS = new Set([
+  "reforma.com",
+  "elnorte.com",
+  "letraslibres.com",
+]);
+
+/** Is this URL verifiably from a Mexican source (.mx, configured Mexican
+ *  newsroom, or a Mexico-scoped discovery query)? International watchdogs and
+ *  foreign outlets are NOT trusted — they need an explicit Mexico anchor. */
 function isMexicanSource(url: string, target: FeedTarget): boolean {
   if (target.mexicoScoped) return true;
   try {
     const host = new URL(url).hostname.replace(/^www\./, "");
-    return host.endsWith(".mx") || MEXICAN_HOSTS.has(host);
+    return (
+      host.endsWith(".mx") ||
+      MEXICAN_HOSTS.has(host) ||
+      MEXICAN_NEWSROOM_HOSTS.has(host)
+    );
   } catch {
     return false;
   }

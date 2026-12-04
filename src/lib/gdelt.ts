@@ -23,8 +23,9 @@ const TIMESPAN = "30d";
 export interface GdeltQuery {
   q: string;
   language: Lang;
-  /** true when the query itself scopes to Mexico (sourcecountry:MX) */
+  /** true when the query itself scopes to Mexico (sourcecountry:MX / domainis:<.mx outlets>) */
   mexicoScoped: boolean;
+  maxRecords?: number;
 }
 
 // Keep queries ASCII-safe and simply quoted: GDELT rejects unquoted accented
@@ -44,6 +45,15 @@ export const GDELT_QUERIES: GdeltQuery[] = [
     q: '("periodista" OR "periodistas" OR "prensa" OR "censura" OR "acoso judicial") sourcecountry:MX',
     language: "es",
     mexicoScoped: true,
+  },
+  {
+    // Priority Mexican outlets incl. all 42 OEM regional papers (oem.com.mx),
+    // Reforma, El Norte, Noroeste, Debate, Nexos, Letras Libres — all Mexican
+    // domains, so results auto-pass the Mexico geographic check.
+    q: '(periodista OR periodistas OR periodismo OR "libertad de prensa" OR "libertad de expresion" OR agresion OR amenaza OR censura) (domainis:oem.com.mx OR domainis:reforma.com OR domainis:elnorte.com OR domainis:noroeste.com.mx OR domainis:debate.com.mx OR domainis:nexos.com.mx OR domainis:letraslibres.com)',
+    language: "es",
+    mexicoScoped: true,
+    maxRecords: 100,
   },
 ];
 
@@ -75,12 +85,12 @@ export function gdeltDateToIso(seendate: string): string | null {
 }
 
 /** Build the DOC API request URL for one query (exported for tests). */
-export function gdeltRequestUrl(q: string): string {
+export function gdeltRequestUrl(q: string, maxRecords = MAX_RECORDS): string {
   const p = new URLSearchParams({
     query: q,
     mode: "artlist",
     format: "json",
-    maxrecords: String(MAX_RECORDS),
+    maxrecords: String(maxRecords),
     timespan: TIMESPAN,
     sort: "datedesc",
   });
@@ -101,7 +111,7 @@ export async function fetchGdeltArticles(opts: {
     try {
       const ac = new AbortController();
       const timer = setTimeout(() => ac.abort(), PER_QUERY_TIMEOUT_MS);
-      const res = await fetch(gdeltRequestUrl(query.q), {
+      const res = await fetch(gdeltRequestUrl(query.q, query.maxRecords ?? MAX_RECORDS), {
         signal: ac.signal,
         headers: {
           "User-Agent": "Mozilla/5.0 (compatible; MexicoPressFreedomMonitor/1.0)",
