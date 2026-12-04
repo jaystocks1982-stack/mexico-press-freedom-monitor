@@ -13,6 +13,8 @@ export interface Filters {
   lang: LangFilter;
   state: string;
   incident: string;
+  outlet: string;
+  year: string;
   range: RangeFilter;
 }
 
@@ -28,9 +30,13 @@ const INCIDENT_TYPES: IncidentType[] = [
 export function FilterBar({
   filters,
   onChange,
+  outlets,
+  years,
 }: {
   filters: Filters;
   onChange: (f: Filters) => void;
+  outlets: string[];
+  years: number[];
 }) {
   const { lang, dict } = useLang();
   const set = (patch: Partial<Filters>) => onChange({ ...filters, ...patch });
@@ -73,8 +79,8 @@ export function FilterBar({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="relative sm:col-span-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="relative sm:col-span-2 lg:col-span-2">
           <Search
             size={15}
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"
@@ -118,7 +124,37 @@ export function FilterBar({
             ))}
           </select>
         </div>
-        <div className="flex gap-1 sm:col-span-2 lg:col-span-1">
+        <div>
+          <select
+            className="input"
+            value={filters.outlet}
+            onChange={(e) => set({ outlet: e.target.value })}
+            aria-label={dict.outletLabel}
+          >
+            <option value="">{dict.allOutlets}</option>
+            {outlets.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <select
+            className="input"
+            value={filters.year}
+            onChange={(e) => set({ year: e.target.value })}
+            aria-label={dict.yearLabel}
+          >
+            <option value="">{dict.allYears}</option>
+            {years.map((y) => (
+              <option key={y} value={String(y)}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex gap-1 sm:col-span-2 lg:col-span-6">
           {ranges.map((r) => (
             <button
               key={r.value}

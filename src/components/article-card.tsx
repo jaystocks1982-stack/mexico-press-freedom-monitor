@@ -28,6 +28,13 @@ export function ArticleCard({ article }: { article: Article }) {
   const incidentLabel = dict.incidents[incident];
   const langBadge = dict.languageBadge[article.language];
 
+  // Only show the summary toggle when there is a real summary (not empty and
+  // not just a duplicate of the headline) — never render a dead button.
+  const hasSummary =
+    !!article.summary &&
+    article.summary.trim().length > 0 &&
+    article.summary.trim() !== article.title.trim();
+
   return (
     <article className="hairline py-5 first:pt-0">
       <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
@@ -69,7 +76,7 @@ export function ArticleCard({ article }: { article: Article }) {
             <ExternalLink size={14} className="inline text-neutral-400" aria-hidden />
           </h2>
 
-          {article.summary && (
+          {hasSummary && (
             <div className="mt-1.5">
               <p
                 className={cn(

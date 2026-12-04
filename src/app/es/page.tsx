@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+
 import { EsFeed } from "@/components/es-feed";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +31,7 @@ export const metadata: Metadata = {
 export default function EsPage() {
   return (
     <main className="mx-auto w-full max-w-editorial px-4 pb-24 sm:px-6">
-      <EsFeed />
+      <Suspense fallback={null}><EsFeed /></Suspense>
     </main>
   );
 }

@@ -84,6 +84,16 @@ export async function PATCH(request: NextRequest) {
   }
 
   const supabase = createAdminClient();
+
+  // Only one story may be pinned: featuring an article unfeatures all others.
+  if (updates.is_featured === true) {
+    await supabase
+      .from("articles")
+      .update({ is_featured: false })
+      .eq("is_featured", true)
+      .neq("id", id);
+  }
+
   const { data, error } = await supabase
     .from("articles")
     .update(updates)

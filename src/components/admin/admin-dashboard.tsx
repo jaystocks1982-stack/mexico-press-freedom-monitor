@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
+  Check,
+  Copy,
   Eye,
   EyeOff,
   Pin,
@@ -296,6 +298,8 @@ function ArticlesPanel({
   const [showAdd, setShowAdd] = useState(false);
   const [filter, setFilter] = useState<"all" | "hidden" | "featured">("all");
 
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
   const patch = async (id: string, patchBody: Record<string, unknown>) => {
     const res = await fetch("/api/admin/articles", {
       method: "PATCH",
@@ -304,7 +308,26 @@ function ArticlesPanel({
     });
     if (res.ok) {
       const { article } = await res.json();
-      onChanged(articles.map((a) => (a.id === id ? article : a)));
+      onChanged(
+        articles.map((a) =>
+          a.id === id ? article : patchBody.is_featured === true ? { ...a, is_featured: false } : a
+        )
+      );
+    }
+  };
+
+  // One-click "Copy for X": EN headline + URL; ES headline gets an (ES) tag
+  // (machine translation would need an external endpoint — fall back to the
+  // original headline + "(ES)" + direct publisher URL).
+  const copyForX = async (a: Article) => {
+    const text =
+      a.language === "es" ? `${a.title} (ES)\n${a.url}` : `${a.title}\n${a.url}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(a.id);
+      setTimeout(() => setCopiedId((cur) => (cur === a.id ? null : cur)), 1600);
+    } catch {
+      /* clipboard unavailable */
     }
   };
 
@@ -363,6 +386,12 @@ function ArticlesPanel({
                 </ActionBtn>
                 <ActionBtn onClick={() => patch(a.id, { is_featured: !a.is_featured })} icon={a.is_featured ? <PinOff size={13} /> : <Pin size={13} />}>
                   {a.is_featured ? dict.unfeature : dict.feature}
+                </ActionBtn>
+                <ActionBtn
+                  onClick={() => copyForX(a)}
+                  icon={copiedId === a.id ? <Check size={13} /> : <Copy size={13} />}
+                >
+                  {copiedId === a.id ? dict.copied : dict.copyForX}
                 </ActionBtn>
                 <ActionBtn onClick={() => setEditing(a)}>{dict.edit}</ActionBtn>
               </div>
