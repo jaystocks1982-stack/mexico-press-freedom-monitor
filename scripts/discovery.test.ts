@@ -42,6 +42,19 @@ check(
 // Garbage → null
 check("garbage link is rejected", extractBingCanonical("not a url") === null);
 
+// A news.google.com wrapper smuggled inside Bing's url= param must be rejected
+const gnews =
+  "https://www.bing.com/news/search?q=x&url=" +
+  encodeURIComponent("https://news.google.com/rss/articles/CBMixyz");
+check(
+  "news.google.com inside bing url= param is rejected",
+  extractBingCanonical(gnews) === null
+);
+check(
+  "direct news.google.com link is rejected",
+  extractBingCanonical("https://news.google.com/rss/articles/CBMixyz") === null
+);
+
 // GDELT request URL shape
 check(
   "gdelt url has mode=artlist&format=json&timespan=30d&maxrecords=75",

@@ -204,6 +204,21 @@ const PUBLISHER_BY_DOMAIN: Record<string, string> = {
   "nexos.com.mx": "Nexos",
   "letraslibres.com": "Letras Libres",
   "oem.com.mx": "OEM",
+  "proyectopuente.com.mx": "Proyecto Puente",
+  "alianzademediosmx.org": "Alianza de Medios MX",
+  "territorialmedios.mx": "Territorial",
+  "raichali.com": "Raíchali",
+  "laverdadjuarez.com": "La Verdad Juárez",
+  "revistaespejo.com": "Revista Espejo",
+  "amapolaperiodismo.com": "Amapola Periodismo",
+  "pagina3.mx": "Página 3",
+  "istmopress.com.mx": "Istmo Press",
+  "ladobe.com.mx": "LADO B",
+  "chiapasparalelo.com": "Chiapas Paralelo",
+  "poplab.mx": "Pop Lab",
+  "perimetral.press": "Perimetral",
+  "letrafria.com": "Letra Fría",
+  "elefanteblanco.mx": "Elefante Blanco",
 };
 
 /** OEM regional paper slugs (oem.com.mx/<slug>/…) → human-readable outlet names. */

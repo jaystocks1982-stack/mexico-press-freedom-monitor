@@ -118,6 +118,14 @@ const MEXICAN_NEWSROOM_HOSTS = new Set([
   "reforma.com",
   "elnorte.com",
   "letraslibres.com",
+  "alianzademediosmx.org",
+  "raichali.com",
+  "laverdadjuarez.com",
+  "revistaespejo.com",
+  "amapolaperiodismo.com",
+  "ladobe.com.mx",
+  "perimetral.press",
+  "letrafria.com",
 ]);
 
 /** Is this URL verifiably from a Mexican source (.mx, configured Mexican

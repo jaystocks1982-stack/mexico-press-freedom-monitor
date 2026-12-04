@@ -29,6 +29,8 @@ export const BUILTIN_FEEDS: FeedTarget[] = [
   { name: "ZonaDocs", url: "https://www.zonadocs.mx/feed/", type: "national", language: "es" },
   { name: "Contralínea", url: "https://contralinea.com.mx/feed/", type: "national", language: "es" },
   { name: "Knight Center / LatAm Journalism Review", url: "https://latamjournalismreview.org/feed/", type: "international", language: "en" },
+  { name: "Alianza de Medios MX", url: "https://alianzademediosmx.org/?feed=rss2", type: "watchdog", language: "es" },
+  { name: "Territorial — Alianza de Medios", url: "https://territorialmedios.mx/feed/", type: "watchdog", language: "es" },
 
   // ── National Mexican outlets ──────────────────────────────────────────────
   { name: "Aristegui Noticias", url: "https://editorial.aristeguinoticias.com/category/mexico/feed/", type: "national", language: "es" },
@@ -59,6 +61,20 @@ export const BUILTIN_FEEDS: FeedTarget[] = [
   { name: "El Imparcial (Sonora)", url: "https://www.elimparcial.com/feed/", type: "regional", language: "es" },
   { name: "El Noroeste (Sinaloa)", url: "https://www.noroeste.com.mx/rss/nacional.xml", type: "regional", language: "es" },
   { name: "El Norte (Nuevo León)", url: "https://www.elnorte.com/rss/portada.xml", type: "regional", language: "es" },
+  // ── Periodistas de a Pie / Territorial network of independent outlets ────
+  { name: "Proyecto Puente (Sonora)", url: "https://proyectopuente.com.mx/feed/", type: "regional", language: "es" },
+  { name: "Raíchali (Chihuahua)", url: "https://raichali.com/feed/", type: "regional", language: "es" },
+  { name: "La Verdad Juárez (Chihuahua)", url: "https://laverdadjuarez.com/feed/", type: "regional", language: "es" },
+  { name: "Revista Espejo (Sinaloa)", url: "https://revistaespejo.com/feed/", type: "regional", language: "es" },
+  { name: "Amapola Periodismo (Guerrero)", url: "https://amapolaperiodismo.com/feed/", type: "regional", language: "es" },
+  { name: "Página 3 (Oaxaca)", url: "https://pagina3.mx/feed/", type: "regional", language: "es" },
+  { name: "Istmo Press (Oaxaca)", url: "https://www.istmopress.com.mx/feed/", type: "regional", language: "es" },
+  { name: "LADO B (Puebla)", url: "https://ladobe.com.mx/feed/", type: "regional", language: "es" },
+  { name: "Chiapas Paralelo", url: "https://www.chiapasparalelo.com/feed/", type: "regional", language: "es" },
+  { name: "Pop Lab (Guanajuato)", url: "https://poplab.mx/?feed=rss2", type: "regional", language: "es" },
+  { name: "Perimetral (Jalisco)", url: "https://perimetral.press/feed/", type: "regional", language: "es" },
+  { name: "Letra Fría (Jalisco)", url: "https://letrafria.com/feed/", type: "regional", language: "es" },
+  { name: "Elefante Blanco (Tamaulipas)", url: "https://elefanteblanco.mx/feed/", type: "regional", language: "es" },
   // OEM's 42 regional papers (oem.com.mx/…) don't expose public RSS (403/404),
   // so their coverage is captured via the GDELT domainis:oem.com.mx sweep.
 

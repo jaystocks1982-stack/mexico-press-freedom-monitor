@@ -41,8 +41,14 @@ export function extractBingCanonical(link: string): string | null {
     const u = new URL(link);
     if (u.hostname.endsWith("bing.com")) {
       const canonical = u.searchParams.get("url");
-      return canonical && /^https?:\/\//.test(canonical) ? canonical : null;
+      if (!canonical || !/^https?:\/\//.test(canonical)) return null;
+      // never let a redirect-wrapper host (google news etc.) slip through
+      const host = new URL(canonical).hostname;
+      if (host.endsWith("bing.com") || host.includes("news.google.com")) return null;
+      return canonical;
     }
+    // direct link: still refuse any known wrapper host
+    if (u.hostname.includes("news.google.com")) return null;
     return link;
   } catch {
     return null;

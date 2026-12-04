@@ -50,7 +50,7 @@ export const GDELT_QUERIES: GdeltQuery[] = [
     // Priority Mexican outlets incl. all 42 OEM regional papers (oem.com.mx),
     // Reforma, El Norte, Noroeste, Debate, Nexos, Letras Libres — all Mexican
     // domains, so results auto-pass the Mexico geographic check.
-    q: '(periodista OR periodistas OR periodismo OR "libertad de prensa" OR "libertad de expresion" OR agresion OR amenaza OR censura) (domainis:oem.com.mx OR domainis:reforma.com OR domainis:elnorte.com OR domainis:noroeste.com.mx OR domainis:debate.com.mx OR domainis:nexos.com.mx OR domainis:letraslibres.com)',
+    q: '(periodista OR periodistas OR periodismo OR "libertad de prensa" OR "libertad de expresion" OR agresion OR amenaza OR censura) (domainis:oem.com.mx OR domainis:reforma.com OR domainis:elnorte.com OR domainis:noroeste.com.mx OR domainis:debate.com.mx OR domainis:nexos.com.mx OR domainis:letraslibres.com OR domainis:proyectopuente.com.mx OR domainis:alianzademediosmx.org OR domainis:raichali.com OR domainis:laverdadjuarez.com OR domainis:revistaespejo.com OR domainis:amapolaperiodismo.com OR domainis:pagina3.mx OR domainis:istmopress.com.mx OR domainis:ladobe.com.mx OR domainis:chiapasparalelo.com OR domainis:poplab.mx OR domainis:perimetral.press OR domainis:letrafria.com OR domainis:elefanteblanco.mx)',
     language: "es",
     mexicoScoped: true,
     maxRecords: 100,
