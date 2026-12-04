@@ -27,6 +27,12 @@ export function Header() {
         </Link>
 
         <nav className="flex items-center gap-2">
+          <Link href="/commentary" className="btn hidden sm:inline-flex">
+            {dict.navCommentary}
+          </Link>
+          <Link href="/dev-blog" className="btn hidden sm:inline-flex">
+            {dict.navDevBlog}
+          </Link>
           <div
             role="group"
             aria-label="Language"

@@ -1,0 +1,259 @@
+"use client";
+
+import { useState } from "react";
+
+import { FileText, Plus, Trash2 } from "lucide-react";
+
+import type { BlogPost, BlogType } from "@/lib/types";
+import { slugify } from "@/lib/blog";
+import { useLang } from "../providers";
+import { formatDateTime } from "@/lib/utils";
+
+const EMPTY_FORM = {
+  blog_type: "commentary" as BlogType,
+  slug: "",
+  title_en: "",
+  title_es: "",
+  summary_en: "",
+  summary_es: "",
+  body_en: "",
+  body_es: "",
+  author: "Jan-Albert Hootsen",
+  published: false,
+};
+
+export function BlogManager({
+  posts,
+  onChanged,
+}: {
+  posts: BlogPost[];
+  onChanged: (p: BlogPost[]) => void;
+}) {
+  const { lang, dict } = useLang();
+  const b = dict.blog;
+  const [filter, setFilter] = useState<"all" | BlogType>("all");
+  const [editing, setEditing] = useState<BlogPost | null>(null);
+  const [showNew, setShowNew] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const visible = posts.filter((p) => (filter === "all" ? true : p.blog_type === filter));
+
+  const save = async (form: typeof EMPTY_FORM, id?: string) => {
+    const res = await fetch("/api/admin/blog", {
+      method: id ? "PATCH" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(id ? { id, ...form } : form),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setMsg(data.error ?? "save failed");
+      return;
+    }
+    const post = data.post as BlogPost;
+    onChanged(id ? posts.map((p) => (p.id === id ? post : p)) : [post, ...posts]);
+    setEditing(null);
+    setShowNew(false);
+    setMsg(b.saved);
+  };
+
+  const togglePublish = async (p: BlogPost) => {
+    const res = await fetch("/api/admin/blog", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: p.id, published: !p.published }),
+    });
+    if (res.ok) {
+      const { post } = await res.json();
+      onChanged(posts.map((x) => (x.id === p.id ? post : x)));
+    }
+  };
+
+  const remove = async (p: BlogPost) => {
+    if (!window.confirm(b.confirmDelete)) return;
+    const res = await fetch(`/api/admin/blog?id=${p.id}`, { method: "DELETE" });
+    if (res.ok) onChanged(posts.filter((x) => x.id !== p.id));
+  };
+
+  return (
+    <section className="mt-6 space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex rounded-md border border-neutral-300 dark:border-neutral-700">
+          {(["all", "commentary", "dev"] as const).map((f, i) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFilter(f)}
+              className={`px-3 py-1.5 text-xs font-semibold capitalize ${
+                i === 0 ? "rounded-l-md" : i === 2 ? "rounded-r-md" : ""
+              } ${filter === f ? "bg-ink text-paper dark:bg-neutral-200 dark:text-charcoal" : "text-neutral-500 dark:text-neutral-400"}`}
+            >
+              {f === "all" ? b.all : f === "commentary" ? b.commentary : b.dev}
+            </button>
+          ))}
+        </div>
+        <button type="button" onClick={() => setShowNew(true)} className="btn ml-auto">
+          <Plus size={15} /> {b.newPost}
+        </button>
+      </div>
+      {msg && <p className="text-sm text-emerald-600 dark:text-emerald-400">{msg}</p>}
+
+      {visible.length === 0 ? (
+        <p className="py-8 text-center text-sm text-neutral-500">{b.noPosts}</p>
+      ) : (
+        <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
+          {visible.map((p) => (
+            <li key={p.id} className="py-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+                <span className={`chip border ${p.blog_type === "commentary" ? "border-violet-300 text-violet-700 dark:border-violet-800 dark:text-violet-300" : "border-sky-300 text-sky-700 dark:border-sky-800 dark:text-sky-300"}`}>
+                  {p.blog_type === "commentary" ? b.commentary : b.dev}
+                </span>
+                <span className={`chip border ${p.published ? "border-emerald-300 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300" : "border-neutral-300 text-neutral-500"}`}>
+                  {p.published ? b.publishedBadge : b.draft}
+                </span>
+                <span className="font-mono">/{p.blog_type === "dev" ? "dev-blog" : "commentary"}/{p.slug}</span>
+                <span className="ml-auto">{p.published_at ? formatDateTime(p.published_at, lang) : "—"}</span>
+              </div>
+              <p className="mt-1 font-serif text-base font-semibold leading-snug">
+                {lang === "es" ? p.title_es || p.title_en : p.title_en}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <ActionBtn onClick={() => setEditing(p)}>{b.edit}</ActionBtn>
+                <ActionBtn onClick={() => togglePublish(p)}>
+                  {p.published ? b.unpublish : b.publish}
+                </ActionBtn>
+                <ActionBtn onClick={() => remove(p)} icon={<Trash2 size={13} />}>
+                  {b.delete}
+                </ActionBtn>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {(showNew || editing) && (
+        <PostForm
+          initial={editing ? editing : EMPTY_FORM}
+          onSave={(form) => save(form, editing?.id)}
+          onClose={() => {
+            setShowNew(false);
+            setEditing(null);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function ActionBtn({
+  children,
+  onClick,
+  icon,
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  icon?: React.ReactNode;
+}) {
+  return (
+    <button type="button" onClick={onClick} className="btn !px-2.5 !py-1 text-xs">
+      {icon} {children}
+    </button>
+  );
+}
+
+function PostForm({
+  initial,
+  onSave,
+  onClose,
+}: {
+  initial: typeof EMPTY_FORM | BlogPost;
+  onSave: (f: typeof EMPTY_FORM) => void;
+  onClose: () => void;
+}) {
+  const { dict } = useLang();
+  const b = dict.blog;
+  const [form, setForm] = useState<typeof EMPTY_FORM>(() => ({
+    blog_type: initial.blog_type,
+    slug: "slug" in initial ? initial.slug : "",
+    title_en: initial.title_en,
+    title_es: initial.title_es,
+    summary_en: initial.summary_en ?? "",
+    summary_es: initial.summary_es ?? "",
+    body_en: initial.body_en,
+    body_es: initial.body_es,
+    author: initial.author,
+    published: initial.published,
+  }));
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+
+  const field = (
+    label: string,
+    value: string,
+    onChange: (v: string) => void,
+    opts: { textarea?: boolean; placeholder?: string } = {}
+  ) => (
+    <label className="block">
+      <span className="label">{label}</span>
+      {opts.textarea ? (
+        <textarea
+          className="input min-h-40 font-mono text-xs"
+          value={value}
+          placeholder={opts.placeholder}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      ) : (
+        <input
+          className="input"
+          value={value}
+          placeholder={opts.placeholder}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+    </label>
+  );
+
+  return (
+    <div className="rounded-md border border-neutral-200 p-4 dark:border-neutral-700">
+      <div className="mb-3 flex items-center gap-2">
+        <FileText size={16} />
+        <h3 className="font-serif text-base font-semibold">{b.newPost}</h3>
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="label">{b.typeLabel}</span>
+          <select
+            className="input"
+            value={form.blog_type}
+            onChange={(e) => set({ blog_type: e.target.value as BlogType })}
+          >
+            <option value="commentary">{b.typeCommentary}</option>
+            <option value="dev">{b.typeDev}</option>
+          </select>
+        </label>
+        {field(b.slug, form.slug, (v) => set({ slug: v }), { placeholder: "auto-from-title" })}
+        {field(b.author, form.author, (v) => set({ author: v }))}
+        <label className="flex items-end gap-2 pb-2">
+          <input
+            type="checkbox"
+            checked={form.published}
+            onChange={(e) => set({ published: e.target.checked })}
+          />
+          <span className="text-sm">{b.published}</span>
+        </label>
+        {field(b.titleEn, form.title_en, (v) => set({ title_en: v, slug: form.slug || slugify(v) }))}
+        {field(b.titleEs, form.title_es, (v) => set({ title_es: v }))}
+        {field(b.summaryEn, form.summary_en, (v) => set({ summary_en: v }))}
+        {field(b.summaryEs, form.summary_es, (v) => set({ summary_es: v }))}
+        {field(b.bodyEn, form.body_en, (v) => set({ body_en: v }), { textarea: true })}
+        {field(b.bodyEs, form.body_es, (v) => set({ body_es: v }), { textarea: true })}
+      </div>
+      <div className="mt-4 flex gap-2">
+        <button type="button" onClick={() => onSave(form)} className="btn btn-primary">
+          {b.save}
+        </button>
+        <button type="button" onClick={onClose} className="btn">
+          {b.cancel}
+        </button>
+      </div>
+    </div>
+  );
+}

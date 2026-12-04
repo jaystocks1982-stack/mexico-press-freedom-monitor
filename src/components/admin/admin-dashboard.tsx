@@ -17,10 +17,11 @@ import {
   X,
 } from "lucide-react";
 import { useLang } from "../providers";
+import { BlogManager } from "./blog-manager";
 import { createClient } from "@/lib/supabase/client";
 import { MEXICAN_STATES } from "@/lib/scraper/tags";
 import { formatDateTime } from "@/lib/utils";
-import type { Article, IncidentType, Lang, ScrapeLog, ScrapeResult, Source, SourceType } from "@/lib/types";
+import type { Article, BlogPost, IncidentType, Lang, ScrapeLog, ScrapeResult, Source, SourceType } from "@/lib/types";
 
 const INCIDENT_TYPES: IncidentType[] = [
   "violence_attack",
@@ -32,18 +33,20 @@ const INCIDENT_TYPES: IncidentType[] = [
 ];
 const SOURCE_TYPES: SourceType[] = ["watchdog", "national", "regional", "international"];
 
-type Tab = "scrape" | "articles" | "sources";
+type Tab = "scrape" | "articles" | "sources" | "blog";
 
 export function AdminDashboard({
   email,
   initialArticles,
   initialSources,
   initialLogs,
+  initialPosts,
 }: {
   email: string;
   initialArticles: Article[];
   initialSources: Source[];
   initialLogs: ScrapeLog[];
+  initialPosts: BlogPost[];
 }) {
   const { lang, dict } = useLang();
   const router = useRouter();
@@ -51,6 +54,7 @@ export function AdminDashboard({
   const [articles, setArticles] = useState(initialArticles);
   const [sources, setSources] = useState(initialSources);
   const [logs, setLogs] = useState(initialLogs);
+  const [posts, setPosts] = useState(initialPosts);
 
   const signOut = async () => {
     await createClient().auth.signOut();
@@ -62,6 +66,7 @@ export function AdminDashboard({
     { id: "scrape", label: dict.runScrape },
     { id: "articles", label: `${dict.articles} (${articles.length})` },
     { id: "sources", label: `${dict.sources} (${sources.length})` },
+    { id: "blog", label: `${dict.blog.tab} (${posts.length})` },
   ];
 
   return (
@@ -106,6 +111,7 @@ export function AdminDashboard({
         <ArticlesPanel articles={articles} onChanged={setArticles} />
       )}
       {tab === "sources" && <SourcesPanel sources={sources} onChanged={setSources} />}
+      {tab === "blog" && <BlogManager posts={posts} onChanged={setPosts} />}
     </div>
   );
 }

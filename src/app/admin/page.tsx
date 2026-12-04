@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getSessionEmail, isAdminSession } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AdminDashboard } from "@/components/admin/admin-dashboard";
-import type { Article, ScrapeLog, Source } from "@/lib/types";
+import type { Article, BlogPost, ScrapeLog, Source } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ export default async function AdminPage() {
 
   const supabase = createAdminClient();
 
-  const [articlesRes, sourcesRes, logsRes] = await Promise.all([
+  const [articlesRes, sourcesRes, logsRes, postsRes] = await Promise.all([
     supabase
       .from("articles")
       .select("*")
@@ -25,6 +25,7 @@ export default async function AdminPage() {
       .select("*")
       .order("started_at", { ascending: false })
       .limit(10),
+    supabase.from("blog_posts").select("*").order("created_at", { ascending: false }),
   ]);
 
   return (
@@ -34,6 +35,7 @@ export default async function AdminPage() {
         initialArticles={(articlesRes.data ?? []) as Article[]}
         initialSources={(sourcesRes.data ?? []) as Source[]}
         initialLogs={(logsRes.data ?? []) as ScrapeLog[]}
+        initialPosts={(postsRes.data ?? []) as BlogPost[]}
       />
     </main>
   );

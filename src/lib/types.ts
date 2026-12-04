@@ -62,6 +62,26 @@ export interface AlertSubscription {
   unsubscribed_at: string | null;
 }
 
+export type BlogType = "dev" | "commentary";
+
+export interface BlogPost {
+  id: string;
+  blog_type: BlogType;
+  slug: string;
+  title_en: string;
+  title_es: string;
+  summary_en: string | null;
+  summary_es: string | null;
+  body_en: string;
+  body_es: string;
+  author: string;
+  published: boolean;
+  published_at: string | null;
+  homepage_article_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ScrapeResult {
   ok: boolean;
   /** true when the 45s soft time budget stopped new feed batches early */

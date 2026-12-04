@@ -296,3 +296,57 @@ insert into public.sources (name, url, type, language, active) values
   ('The Guardian — Mexico', 'https://www.theguardian.com/world/mexico/rss', 'international', 'en', true),
   ('Mexico News Daily', 'https://mexiconewsdaily.com/feed/', 'international', 'en', true)
 on conflict (url) do update set active = true;
+
+-- ── Blog posts (dev blog + press-freedom commentary) ─────────────────────────
+create table if not exists public.blog_posts (
+  id                  uuid primary key default gen_random_uuid(),
+  blog_type           text not null check (blog_type in ('dev','commentary')),
+  slug                text not null,
+  title_en            text not null,
+  title_es            text not null,
+  summary_en          text,
+  summary_es          text,
+  body_en             text not null default '',
+  body_es             text not null default '',
+  author              text not null default 'Jan-Albert Hootsen',
+  published           boolean not null default false,
+  published_at        timestamptz,
+  homepage_article_id uuid references public.articles(id) on delete set null,
+  created_at          timestamptz not null default now(),
+  updated_at          timestamptz not null default now(),
+  unique (blog_type, slug)
+);
+
+create index if not exists blog_posts_type_published_idx
+  on public.blog_posts (blog_type, published, published_at desc);
+
+alter table public.blog_posts enable row level security;
+
+-- public: read only published posts
+drop policy if exists "blog_posts_public_read" on public.blog_posts;
+create policy "blog_posts_public_read" on public.blog_posts
+  for select to anon, authenticated
+  using (published = true);
+
+-- admins: full access (authenticated + admin_users); the scraper/service role
+-- bypasses RLS for mutations from /api/admin/blog
+drop policy if exists "blog_posts_admin_all" on public.blog_posts;
+create policy "blog_posts_admin_all" on public.blog_posts
+  for all to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+-- ── Hard guard: aggregator/redirect URLs can never be stored as articles ─────
+-- (commentary posts link to our own /commentary/<slug> pages, which pass)
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'block_aggregator_urls'
+  ) then
+    alter table public.articles
+      add constraint block_aggregator_urls
+      check (
+        url !~* '^https?://([^/]*\.)?(news\.google\.com|google\.com|bing\.com|msn\.com|yahoo\.com)(/|$)'
+      );
+  end if;
+end $$;

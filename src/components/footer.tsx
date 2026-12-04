@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useLang } from "./providers";
 import { useAbout } from "./about";
 
@@ -12,6 +14,14 @@ export function Footer() {
         <p className="font-serif text-lg font-semibold">{dict.siteTitle}</p>
         <p className="mt-2 max-w-2xl text-sm text-neutral-500 dark:text-neutral-400">{dict.footer}</p>
         <p className="mt-4 text-xs text-neutral-400 dark:text-neutral-500">
+          <Link href="/commentary" className="font-medium underline-offset-4 hover:underline">
+            {dict.navCommentary}
+          </Link>
+          {" · "}
+          <Link href="/dev-blog" className="font-medium underline-offset-4 hover:underline">
+            {dict.navDevBlog}
+          </Link>
+          {" · "}
           {dict.copyright} · {dict.footerRights}{" "}
           <button
             type="button"
