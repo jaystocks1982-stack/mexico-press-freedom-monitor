@@ -5,6 +5,7 @@ import { mapPool, parseFeed, publisherFromUrl, type RawFeedItem } from "./fetch"
 import { fetchGdeltArticles } from "../gdelt";
 import { fetchBingNews } from "../bingNews";
 import {
+  isBlockedAggregatorUrl,
   normalizeTitle,
   normalizeUrl,
   stripHtml,
@@ -152,6 +153,7 @@ function rejectBucket(reasons: string[]): string {
     if (r === "no-mexico") return "mexico";
     if (r === "no-press-anchor") return "press";
     if (r === "no-signal") return "signal";
+    if (r === "blocked-url") return "blocked-url";
     if (r.startsWith("noise:")) return "noise";
   }
   return "other";
@@ -173,6 +175,8 @@ async function candidateFromItem(
 
   const normalized = normalizeUrl(url);
   if (!normalized) return { candidate: null, reasons: ["invalid"] };
+  // Hard block: aggregator/redirect wrappers are never stored as article URLs.
+  if (isBlockedAggregatorUrl(normalized)) return { candidate: null, reasons: ["blocked-url"] };
 
   const title = item.title;
   const rawSummary = stripHtml(item.contentSnippet ?? item.content ?? "");
@@ -427,7 +431,9 @@ export async function runScrape(
     }
     deduped.push(c);
   }
-  const finalList = deduped;
+  // Final hard guard right before the upsert: no aggregator/redirect URL is
+  // ever written to Supabase, regardless of which source produced it.
+  const finalList = deduped.filter((c) => !isBlockedAggregatorUrl(c.url));
 
   // Thumbnails come straight from the RSS XML (media:content / media:thumbnail
   // / enclosure / first <img>) — no per-article page fetches during cron runs.

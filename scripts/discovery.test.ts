@@ -8,6 +8,7 @@
 import { extractBingCanonical } from "../src/lib/bingNews";
 import { gdeltDateToIso, gdeltRequestUrl, GDELT_QUERIES } from "../src/lib/gdelt";
 import { publisherFromUrl } from "../src/lib/scraper/fetch";
+import { isBlockedAggregatorUrl, normalizeUrl } from "../src/lib/scraper/normalize";
 
 let pass = 0;
 let fail = 0;
@@ -53,6 +54,37 @@ check(
 check(
   "direct news.google.com link is rejected",
   extractBingCanonical("https://news.google.com/rss/articles/CBMixyz") === null
+);
+
+// ── Hard aggregator-domain blocklist (final URL sanitizer) ─────────────────
+check(
+  "news.google.com rss article URL is blocked",
+  isBlockedAggregatorUrl("https://news.google.com/rss/articles/CBMixyz") === true
+);
+check(
+  "bing apiclick wrapper unpacking to news.google.com is rejected by sanitizer AND extractor",
+  (() => {
+    const wrapper =
+      "https://www.bing.com/news/apiclick.aspx?url=" +
+      encodeURIComponent("https://news.google.com/rss/articles/CBMiabc");
+    const canonical = extractBingCanonical(wrapper);
+    return canonical === null && isBlockedAggregatorUrl(wrapper) === true;
+  })()
+);
+check(
+  "google.com / bing.com / msn.com / yahoo.com hosts are blocked",
+  [
+    "https://www.google.com/search?q=x",
+    "https://www.bing.com/news/search?q=x",
+    "https://www.msn.com/en-us/news",
+    "https://news.yahoo.com/article",
+  ].every(isBlockedAggregatorUrl)
+);
+check(
+  "legit publisher URLs pass the sanitizer",
+  !isBlockedAggregatorUrl(normalizeUrl("https://www.proceso.com.mx/2026/02/14/nota/")!)
+    && !isBlockedAggregatorUrl("https://oem.com.mx/elsoldesinaloa/noticia/1")
+    && !isBlockedAggregatorUrl("https://r3d.mx/2026/11/26/nota")
 );
 
 // GDELT request URL shape

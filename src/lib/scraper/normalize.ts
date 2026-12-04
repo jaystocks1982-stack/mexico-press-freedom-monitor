@@ -24,6 +24,25 @@ const TRACKING_EXACT = new Set([
   "itm_campaign",
 ]);
 
+/** Aggregator / redirect hosts that must NEVER be stored as article URLs. */
+export const BLOCKED_URL_HOSTS = [
+  "news.google.com",
+  "google.com",
+  "bing.com",
+  "msn.com",
+  "yahoo.com",
+];
+
+/** True when the URL's hostname is (or is under) a blocked aggregator host. */
+export function isBlockedAggregatorUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return BLOCKED_URL_HOSTS.some((h) => host === h || host.endsWith("." + h));
+  } catch {
+    return false;
+  }
+}
+
 export function normalizeUrl(raw: string): string | null {
   try {
     const u = new URL(raw.trim());
