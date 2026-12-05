@@ -1,14 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
 import { useRouter, useSearchParams } from "next/navigation";
+
+import { Loader2 } from "lucide-react";
 
 import type { Article } from "@/lib/types";
 
 import { FilterBar, type Filters, type LangFilter, type RangeFilter } from "./filter-bar";
 
 import { ArticleList } from "./article-list";
+
+import { useLang } from "./providers";
+
+import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 20;
 
@@ -45,6 +51,10 @@ function urlFromFilters(f: Filters, q: string): string {
 export function FeedExplorer() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { dict } = useLang();
+  // Track filter-navigation transitions so the UI can show pending feedback
+  // while the URL (and the server-rendered results behind it) update.
+  const [isPending, startTransition] = useTransition();
   const [filters, setFilters] = useState<Filters>(() => filtersFromUrl(searchParams));
   const [articles, setArticles] = useState<Article[]>([]);
   const [featured, setFeatured] = useState<Article | null>(null);
@@ -64,7 +74,9 @@ export function FeedExplorer() {
 
   // keep the URL searchParams in sync so filtered views are shareable
   useEffect(() => {
-    router.replace(urlFromFilters(filters, debouncedQ), { scroll: false });
+    startTransition(() => {
+      router.replace(urlFromFilters(filters, debouncedQ), { scroll: false });
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters, debouncedQ]);
 
@@ -121,17 +133,38 @@ export function FeedExplorer() {
   }, [buildParams, page]);
 
   const hasMore = articles.length < total;
+  // Pending feedback covers both the router transition and the result fetch
+  // that follows a filter change (but not the very first page load).
+  const refreshing = isPending || (loading && !firstLoad.current);
 
   return (
     <div>
       <FilterBar filters={filters} onChange={setFilters} outlets={outlets} years={years} />
-      <ArticleList
-        articles={articles}
-        featured={featured}
-        loading={loading && firstLoad.current}
-        hasMore={hasMore}
-        onLoadMore={loadMore}
-      />
+      {refreshing && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mb-3 inline-flex items-center gap-2 rounded-full border border-neutral-300 bg-neutral-50 px-3 py-1 text-xs font-medium text-neutral-600 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
+        >
+          <Loader2 size={13} className="animate-spin" aria-hidden />
+          {dict.updatingResults}
+        </div>
+      )}
+      <div
+        className={cn(
+          "transition-opacity duration-150",
+          refreshing && "pointer-events-none opacity-50"
+        )}
+        aria-busy={refreshing}
+      >
+        <ArticleList
+          articles={articles}
+          featured={featured}
+          loading={loading && firstLoad.current}
+          hasMore={hasMore}
+          onLoadMore={loadMore}
+        />
+      </div>
     </div>
   );
 }

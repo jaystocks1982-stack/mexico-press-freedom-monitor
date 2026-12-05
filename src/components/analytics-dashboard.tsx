@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Download } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Download, Loader2 } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -258,38 +257,45 @@ export function AnalyticsDashboard({
     [bubbleArticles, bubbleMode, bubbleNational, bubbleCat]
   );
   const router = useRouter();
+  // Track filter-navigation transitions (URL-driven server refetch) so the
+  // dashboard can show pending feedback while new data loads.
+  const [isPending, startTransition] = useTransition();
+  const navigate = (url: string) => startTransition(() => router.push(url));
 
   const catLabel = (c: CategoryFilter) => (c === ALL_CATEGORIES ? dict.allCategories : dict.incidents[c as IncidentType]);
   const periodLabel = (sel: string) =>
     sel === "global" ? a.followGlobal : sel;
 
   return (
-    <div className="space-y-6 pb-24">
+    <div
+      className={`space-y-6 pb-24 transition-opacity duration-150 ${isPending ? "pointer-events-none opacity-60" : ""}`}
+      aria-busy={isPending}
+    >
       {/* ── header + global toolbar ── */}
       <div className="pt-8">
         <h1 className="font-serif text-2xl font-semibold sm:text-3xl">{a.title}</h1>
         <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{a.desc}</p>
         <div className="mt-4 flex flex-wrap items-center gap-2" data-export-hide>
           {RANGES.map((r) => (
-            <Link key={r} href={href({ range: r })} className={pillCls(range === r)}>
+            <button key={r} type="button" onClick={() => navigate(href({ range: r }))} className={pillCls(range === r)}>
               {r === "all" ? dict.allTime : r}
-            </Link>
+            </button>
           ))}
-          <select className={selectCls} value={year} onChange={(e) => { const v = e.target.value; const p = new URLSearchParams(qs); v ? p.set("year", v) : p.delete("year"); if (month && v && !month.startsWith(v)) p.delete("month"); location.href = `/analytics?${p}`; }} aria-label={a.year}>
+          <select className={selectCls} value={year} onChange={(e) => { const v = e.target.value; const p = new URLSearchParams(qs); v ? p.set("year", v) : p.delete("year"); if (month && v && !month.startsWith(v)) p.delete("month"); startTransition(() => { location.href = `/analytics?${p}`; }); }} aria-label={a.year}>
             <option value="">{a.allYears}</option>
             {years.map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
-          <select className={selectCls} value={month} onChange={(e) => { const v = e.target.value; const p = new URLSearchParams(qs); v ? p.set("month", v) : p.delete("month"); location.href = `/analytics?${p}`; }} aria-label={a.month}>
+          <select className={selectCls} value={month} onChange={(e) => { const v = e.target.value; const p = new URLSearchParams(qs); v ? p.set("month", v) : p.delete("month"); startTransition(() => { location.href = `/analytics?${p}`; }); }} aria-label={a.month}>
             <option value="">{a.allMonths}</option>
             {months.map((m) => <option key={m} value={m}>{m}</option>)}
           </select>
           <span className="mx-1 hidden text-neutral-300 dark:text-neutral-600 sm:inline">|</span>
           {LANGS.map((l) => (
-            <Link key={l} href={href({ lang: l })} className={pillCls(lang === l)}>
+            <button key={l} type="button" onClick={() => navigate(href({ lang: l }))} className={pillCls(lang === l)}>
               {l === "all" ? a.allLanguages : l.toUpperCase()}
-            </Link>
+            </button>
           ))}
-          <select className={selectCls} value={category} onChange={(e) => { const v = e.target.value; const p = new URLSearchParams(qs); v === "all" ? p.delete("category") : p.set("category", v); location.href = `/analytics?${p}`; }} aria-label={dict.categoryLabel}>
+          <select className={selectCls} value={category} onChange={(e) => { const v = e.target.value; const p = new URLSearchParams(qs); v === "all" ? p.delete("category") : p.set("category", v); startTransition(() => { location.href = `/analytics?${p}`; }); }} aria-label={dict.categoryLabel}>
             {CATEGORIES.map((c) => <option key={c} value={c}>{catLabel(c)}</option>)}
           </select>
           <span className="mx-1 hidden text-neutral-300 dark:text-neutral-600 sm:inline">|</span>
@@ -301,6 +307,17 @@ export function AnalyticsDashboard({
           </button>
         </div>
       </div>
+
+      {isPending && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="inline-flex items-center gap-2 rounded-full border border-neutral-300 bg-neutral-50 px-3 py-1 text-xs font-medium text-neutral-600 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
+        >
+          <Loader2 size={13} className="animate-spin" aria-hidden />
+          {dict.updatingResults}
+        </div>
+      )}
 
       {analytics.kpis.total === 0 ? (
         <p className="py-16 text-center text-sm text-neutral-500 dark:text-neutral-400">{a.empty}</p>
@@ -415,7 +432,7 @@ export function AnalyticsDashboard({
                       data={bubbleData}
                       onClick={(p: any) => {
                         if (bubbleMode === "state" && p?.label) {
-                          router.push(`/?state=${encodeURIComponent(p.label)}`);
+                          startTransition(() => router.push(`/?state=${encodeURIComponent(p.label)}`));
                         }
                       }}
                     >
