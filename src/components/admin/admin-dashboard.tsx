@@ -20,6 +20,8 @@ import { useLang } from "../providers";
 import { BlogManager } from "./blog-manager";
 import { createClient } from "@/lib/supabase/client";
 import { MEXICAN_STATES } from "@/lib/scraper/tags";
+
+import { toMexicoCityDateInput, todayInMexicoCity } from "@/lib/publishedAt";
 import { formatDateTime } from "@/lib/utils";
 import type { Article, BlogPost, IncidentType, Lang, ScrapeLog, ScrapeResult, Source, SourceType } from "@/lib/types";
 
@@ -463,6 +465,7 @@ function EditArticleModal({
     language: article.language,
     state: article.state ?? "Nacional",
     incident_type: article.incident_type ?? "general",
+    published_date: toMexicoCityDateInput(article.published_at),
   });
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
@@ -472,7 +475,7 @@ function EditArticleModal({
     const res = await fetch("/api/admin/articles", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: article.id, ...form }),
+      body: JSON.stringify({ id: article.id, ...form, published_at: form.published_date || undefined }),
     });
     setBusy(false);
     if (res.ok) onSaved((await res.json()).article);
@@ -520,6 +523,15 @@ function EditArticleModal({
             ))}
           </select>
         </Field>
+        <Field label={dict.fieldPublishedAt}>
+          <input
+            type="date"
+            className="input"
+            value={form.published_date}
+            max={todayInMexicoCity()}
+            onChange={(e) => set({ published_date: e.target.value })}
+          />
+        </Field>
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className="btn">{dict.cancel}</button>
           <button type="button" onClick={save} disabled={busy} className="btn btn-primary">{dict.save}</button>
@@ -545,10 +557,40 @@ function AddArticleModal({
     language: "es" as Lang,
     source_type: "national" as SourceType,
     is_featured: false,
+    published_date: todayInMexicoCity(),
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [metaBusy, setMetaBusy] = useState(false);
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+
+  // Pre-fill from the page's OpenGraph / JSON-LD metadata when a URL is set
+  // (article:published_time becomes the Publication Date, still editable).
+  const fetchMeta = async () => {
+    if (!form.url.trim()) return;
+    setMetaBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/articles/fetch-meta?url=${encodeURIComponent(form.url.trim())}`);
+      const data = await res.json();
+      if (res.ok && data.meta) {
+        const m = data.meta;
+        setForm((f) => ({
+          ...f,
+          title: f.title || m.title || f.title,
+          summary: f.summary || m.summary || f.summary,
+          source_name: f.source_name || m.siteName || f.source_name,
+          published_date: m.publishedAt ? toMexicoCityDateInput(m.publishedAt) : f.published_date,
+        }));
+      } else if (!res.ok) {
+        setError(data.error ?? "metadata fetch failed");
+      }
+    } catch {
+      // non-fatal: the form can be filled manually
+    } finally {
+      setMetaBusy(false);
+    }
+  };
 
   const save = async () => {
     setBusy(true);
@@ -556,7 +598,7 @@ function AddArticleModal({
     const res = await fetch("/api/admin/articles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
+      body: JSON.stringify({ ...form, published_at: form.published_date || undefined }),
     });
     setBusy(false);
     const data = await res.json();
@@ -571,7 +613,12 @@ function AddArticleModal({
     <Modal title={dict.addArticle} onClose={onClose}>
       <div className="space-y-3">
         <Field label={dict.fieldUrl}>
-          <input className="input" placeholder="https://…" value={form.url} onChange={(e) => set({ url: e.target.value })} />
+          <div className="flex gap-2">
+            <input className="input flex-1" placeholder="https://…" value={form.url} onChange={(e) => set({ url: e.target.value })} />
+            <button type="button" onClick={fetchMeta} disabled={metaBusy || !form.url.trim()} className="btn !px-2.5 text-xs disabled:opacity-60">
+              {metaBusy ? dict.loading : dict.fetchMeta}
+            </button>
+          </div>
         </Field>
         <Field label={dict.fieldTitle}>
           <input className="input" value={form.title} onChange={(e) => set({ title: e.target.value })} />
@@ -595,6 +642,17 @@ function AddArticleModal({
                 <option key={t} value={t}>{t}</option>
               ))}
             </select>
+          </Field>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={dict.fieldPublishedAt}>
+            <input
+              type="date"
+              className="input"
+              value={form.published_date}
+              max={todayInMexicoCity()}
+              onChange={(e) => set({ published_date: e.target.value })}
+            />
           </Field>
         </div>
         <label className="flex items-center gap-2 text-sm">

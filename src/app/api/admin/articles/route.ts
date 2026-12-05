@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isAdminSession } from "@/lib/supabase/server";
 import { normalizeUrl } from "@/lib/scraper/normalize";
+
+import { parsePublishedAt } from "@/lib/publishedAt";
+
+import { revalidatePath } from "next/cache";
 import { detectIncidentType, detectState } from "@/lib/scraper/tags";
 import type { IncidentType, Lang, SourceType } from "@/lib/types";
 
@@ -28,9 +32,18 @@ export async function POST(request: NextRequest) {
   const language: Lang = body.language === "en" ? "en" : "es";
   const sourceType = SOURCE_TYPES.includes(body.source_type) ? body.source_type : "national";
   const haystack = `${title} ${body.summary ?? ""} ${url}`;
-  const publishedAt = body.published_at
-    ? new Date(body.published_at).toISOString()
-    : new Date().toISOString();
+  // Date-only selections (YYYY-MM-DD) are pinned to noon America/Mexico_City
+  // so the displayed day never shifts; invalid values are rejected with 400.
+  let publishedAt: string;
+  if (body.published_at === undefined || body.published_at === null || String(body.published_at).trim() === "") {
+    publishedAt = new Date().toISOString();
+  } else {
+    const parsed = parsePublishedAt(body.published_at);
+    if (!parsed) {
+      return NextResponse.json({ error: "published_at is not a valid date (use YYYY-MM-DD or ISO 8601)" }, { status: 400 });
+    }
+    publishedAt = parsed;
+  }
 
   const supabase = createAdminClient();
   const { data, error } = await supabase
@@ -55,6 +68,8 @@ export async function POST(request: NextRequest) {
     const status = error.code === "23505" ? 409 : 500;
     return NextResponse.json({ error: error.message }, { status });
   }
+  revalidatePath("/");
+  revalidatePath("/analytics");
   return NextResponse.json({ ok: true, article: data }, { status: 201 });
 }
 
@@ -82,6 +97,13 @@ export async function PATCH(request: NextRequest) {
     const normalized = normalizeUrl(body.url);
     if (normalized) updates.url = normalized;
   }
+  if (body.published_at !== undefined && body.published_at !== null) {
+    const parsed = parsePublishedAt(body.published_at);
+    if (!parsed) {
+      return NextResponse.json({ error: "published_at is not a valid date (use YYYY-MM-DD or ISO 8601)" }, { status: 400 });
+    }
+    updates.published_at = parsed;
+  }
 
   const supabase = createAdminClient();
 
@@ -102,5 +124,7 @@ export async function PATCH(request: NextRequest) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  revalidatePath("/");
+  revalidatePath("/analytics");
   return NextResponse.json({ ok: true, article: data });
 }
