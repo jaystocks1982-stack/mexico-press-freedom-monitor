@@ -11,6 +11,7 @@ export const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.mexicopressmonitor.org";
 
 export const COMMENTARY_SOURCE_NAME = "Mexico Press Monitor — Commentary";
+export const DEVBLOG_SOURCE_NAME = "Mexico Press Monitor — Dev Blog";
 
 /** URL-safe slug from a title (EN or ES). */
 export function slugify(text: string): string {
@@ -36,21 +37,43 @@ export function commentaryUrl(slug: string): string {
   return `${SITE_URL}/commentary/${slug}`;
 }
 
+export function devBlogUrl(slug: string): string {
+  return `${SITE_URL}/dev-blog/${slug}`;
+}
+
+export function postUrl(post: Pick<BlogPost, "blog_type" | "slug">): string {
+  return post.blog_type === "dev" ? devBlogUrl(post.slug) : commentaryUrl(post.slug);
+}
+
+export function postSourceName(blogType: BlogType): string {
+  return blogType === "dev" ? DEVBLOG_SOURCE_NAME : COMMENTARY_SOURCE_NAME;
+}
+
 /**
- * Build the homepage `articles` row for a published commentary post.
- * Pure function (unit-tested): the URL is our own /commentary/<slug> page,
- * which passes the aggregator blocklist, and upserts dedupe on `url`.
+ * Build the homepage `articles` row for a published blog post (commentary or
+ * dev blog). Pure function (unit-tested): the URL is our own post page, which
+ * passes the aggregator blocklist, and upserts dedupe on `url`.
  */
-export function commentaryArticleFromPost(
-  post: Pick<BlogPost, "slug" | "title_en" | "title_es" | "summary_en" | "summary_es" | "published_at">,
+export function postArticleFromPost(
+  post: Pick<
+    BlogPost,
+    | "blog_type"
+    | "slug"
+    | "title_en"
+    | "title_es"
+    | "summary_en"
+    | "summary_es"
+    | "published_at"
+    | "featured"
+  >,
   language: "en" | "es" = "en"
 ): Omit<Article, "id" | "created_at"> {
   const title = language === "es" ? post.title_es || post.title_en : post.title_en;
   const summary = language === "es" ? post.summary_es ?? post.summary_en : post.summary_en;
   return {
     title,
-    url: commentaryUrl(post.slug),
-    source_name: COMMENTARY_SOURCE_NAME,
+    url: postUrl(post),
+    source_name: postSourceName(post.blog_type),
     source_type: "national",
     language,
     published_at: post.published_at ?? new Date().toISOString(),
@@ -58,9 +81,33 @@ export function commentaryArticleFromPost(
     image_url: null,
     state: "Nacional",
     incident_type: "general",
-    is_featured: false,
+    is_featured: post.featured === true,
     is_hidden: false,
   };
+}
+
+/** Backward-compatible wrapper for commentary posts. */
+export function commentaryArticleFromPost(
+  post: Pick<BlogPost, "slug" | "title_en" | "title_es" | "summary_en" | "summary_es" | "published_at"> & {
+    featured?: boolean;
+  },
+  language: "en" | "es" = "en"
+): Omit<Article, "id" | "created_at"> {
+  return postArticleFromPost({ blog_type: "commentary", featured: false, ...post }, language);
+}
+
+/**
+ * Featured precedence (pure, unit-tested): given a list of posts, return the
+ * single post that should be pinned as the hero lead — the featured one with
+ * the newest published_at; null when none is featured.
+ */
+export function singleFeaturedPost(
+  posts: Pick<BlogPost, "id" | "featured" | "published" | "published_at">[]
+): string | null {
+  const featured = posts
+    .filter((p) => p.featured && p.published)
+    .sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? ""));
+  return featured[0]?.id ?? null;
 }
 
 /** Public read: published posts of one blog, newest first. */
@@ -95,20 +142,30 @@ export async function getPostBySlug(
 }
 
 /**
- * Sync a commentary post to the homepage feed.
- *  - published=true  → upsert the articles row (keyed by /commentary/<slug>
- *    URL) and store its id in homepage_article_id.
- *  - published=false → delete the linked articles row and clear the field.
- * dev posts are never synced.
+ * Sync a blog post to the homepage feed (works for both commentary and dev).
+ *
+ *  - published=true AND show_in_feed=true: upsert the articles row (keyed by
+ *    the post's own URL) with is_featured = post.featured, and store its id in
+ *    homepage_article_id.
+ *  - featured=true additionally unpins every other post/article first, so only
+ *    one story is ever the hero lead.
+ *  - published=false OR show_in_feed=false: delete the linked articles row
+ *    (if any) and clear homepage_article_id.
  */
-export async function syncCommentaryToHomepage(
+export async function syncPostToHomepage(
   supabase: SupabaseClient,
   post: BlogPost
 ): Promise<void> {
-  if (post.blog_type !== "commentary") return;
+  const inFeed = post.published && post.show_in_feed !== false;
 
-  if (post.published) {
-    const article = commentaryArticleFromPost(post);
+  if (inFeed && post.featured) {
+    // Single hero lead: unpin every other blog post and article card.
+    await supabase.from("blog_posts").update({ featured: false }).neq("id", post.id);
+    await supabase.from("articles").update({ is_featured: false }).eq("is_featured", true);
+  }
+
+  if (inFeed) {
+    const article = postArticleFromPost(post);
     const { data, error } = await supabase
       .from("articles")
       .upsert(article, { onConflict: "url" })
@@ -130,12 +187,15 @@ export async function syncCommentaryToHomepage(
   }
 }
 
+/** Backward-compatible alias. */
+export const syncCommentaryToHomepage = syncPostToHomepage;
+
 /** Delete a post and its homepage card (if any). */
 export async function deletePostWithHomepageSync(
   supabase: SupabaseClient,
   post: BlogPost
 ): Promise<void> {
-  if (post.blog_type === "commentary" && post.homepage_article_id) {
+  if (post.homepage_article_id) {
     await supabase.from("articles").delete().eq("id", post.homepage_article_id);
   }
   const { error } = await supabase.from("blog_posts").delete().eq("id", post.id);

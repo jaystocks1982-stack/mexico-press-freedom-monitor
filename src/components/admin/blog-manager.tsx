@@ -20,6 +20,8 @@ const EMPTY_FORM = {
   body_es: "",
   author: "Jan-Albert Hootsen",
   published: false,
+  show_in_feed: true,
+  featured: false,
 };
 
 export function BlogManager({
@@ -47,7 +49,7 @@ export function BlogManager({
       const res = await fetch("/api/admin/blog", {
         method: id ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(id ? { id, ...form } : form),
+        body: JSON.stringify(id ? { id, ...form } : form), // form carries show_in_feed/featured
       });
       const data = await res.json();
       if (!res.ok) {
@@ -77,6 +79,18 @@ export function BlogManager({
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: p.id, published: !p.published }),
+    });
+    if (res.ok) {
+      const { post } = await res.json();
+      onChanged(posts.map((x) => (x.id === p.id ? post : x)));
+    }
+  };
+
+  const patchFlags = async (p: BlogPost, patch: Record<string, boolean>) => {
+    const res = await fetch("/api/admin/blog", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: p.id, ...patch }),
     });
     if (res.ok) {
       const { post } = await res.json();
@@ -137,6 +151,16 @@ export function BlogManager({
                 <span className={`chip border ${p.published ? "border-emerald-300 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300" : "border-neutral-300 text-neutral-500"}`}>
                   {p.published ? b.publishedBadge : b.draft}
                 </span>
+                {p.featured && (
+                  <span className="chip border border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                    ★ {b.featuredBadge}
+                  </span>
+                )}
+                {p.published && (
+                  <span className={`chip border ${p.show_in_feed ? "border-sky-300 text-sky-700 dark:border-sky-800 dark:text-sky-300" : "border-neutral-300 text-neutral-400"}`}>
+                    {p.show_in_feed ? b.feedToggleOn : "—"}
+                  </span>
+                )}
                 <span className="font-mono">/{p.blog_type === "dev" ? "dev-blog" : "commentary"}/{p.slug}</span>
                 <span className="ml-auto">{p.published_at ? formatDateTime(p.published_at, lang) : "—"}</span>
               </div>
@@ -147,6 +171,12 @@ export function BlogManager({
                 <ActionBtn onClick={() => setEditing(p)}>{b.edit}</ActionBtn>
                 <ActionBtn onClick={() => togglePublish(p)}>
                   {p.published ? b.unpublish : b.publish}
+                </ActionBtn>
+                <ActionBtn onClick={() => patchFlags(p, { show_in_feed: !p.show_in_feed })}>
+                  {p.show_in_feed ? b.feedToggleOn : b.feedToggleOff}
+                </ActionBtn>
+                <ActionBtn onClick={() => patchFlags(p, { featured: !p.featured })}>
+                  {p.featured ? b.featureToggleOn : b.featureToggleOff}
                 </ActionBtn>
                 <ActionBtn onClick={() => remove(p)} icon={<Trash2 size={13} />}>
                   {b.delete}
@@ -213,6 +243,8 @@ function PostForm({
     body_es: initial.body_es,
     author: initial.author,
     published: initial.published,
+    show_in_feed: initial.show_in_feed ?? initial.blog_type === "commentary",
+    featured: initial.featured ?? false,
   }));
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
 
@@ -269,6 +301,22 @@ function PostForm({
             onChange={(e) => set({ published: e.target.checked })}
           />
           <span className="text-sm">{b.published}</span>
+        </label>
+        <label className="flex items-end gap-2 pb-2" title={b.feedLabel}>
+          <input
+            type="checkbox"
+            checked={form.show_in_feed}
+            onChange={(e) => set({ show_in_feed: e.target.checked })}
+          />
+          <span className="text-sm">{b.feedLabel}</span>
+        </label>
+        <label className="flex items-end gap-2 pb-2" title={b.featureLabel}>
+          <input
+            type="checkbox"
+            checked={form.featured}
+            onChange={(e) => set({ featured: e.target.checked })}
+          />
+          <span className="text-sm">★ {b.featureLabel}</span>
         </label>
         {field(b.titleEn, form.title_en, (v) => set({ title_en: v, slug: form.slug || slugify(v) }))}
         {field(b.titleEs, form.title_es, (v) => set({ title_es: v }))}

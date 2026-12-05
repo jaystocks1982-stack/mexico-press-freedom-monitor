@@ -311,11 +311,18 @@ create table if not exists public.blog_posts (
   author              text not null default 'Jan-Albert Hootsen',
   published           boolean not null default false,
   published_at        timestamptz,
+  show_in_feed        boolean not null default true,   -- commentary defaults true, dev false (set at insert)
+  featured            boolean not null default false,  -- pin as hero lead on the homepage feed
   homepage_article_id uuid references public.articles(id) on delete set null,
   created_at          timestamptz not null default now(),
   updated_at          timestamptz not null default now(),
   unique (blog_type, slug)
 );
+
+-- Migration for existing databases:
+--   alter table public.blog_posts add column if not exists show_in_feed boolean not null default true;
+--   alter table public.blog_posts add column if not exists featured boolean not null default false;
+--   update public.blog_posts set show_in_feed = false where blog_type = 'dev';
 
 create index if not exists blog_posts_type_published_idx
   on public.blog_posts (blog_type, published, published_at desc);

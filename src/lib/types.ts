@@ -77,6 +77,8 @@ export interface BlogPost {
   author: string;
   published: boolean;
   published_at: string | null;
+  show_in_feed: boolean;
+  featured: boolean;
   homepage_article_id: string | null;
   created_at: string;
   updated_at: string;

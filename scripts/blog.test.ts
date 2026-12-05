@@ -6,6 +6,9 @@
 import {
   commentaryArticleFromPost,
   commentaryUrl,
+  devBlogUrl,
+  postArticleFromPost,
+  singleFeaturedPost,
   slugify,
   uniqueSlug,
 } from "../src/lib/blog";
@@ -58,6 +61,41 @@ check("slugify empty → empty string", slugify("!!!") === "");
     en.state === "Nacional" && en.incident_type === "general" && !en.is_featured && !en.is_hidden);
   const es = commentaryArticleFromPost(post, "es");
   check("commentary ES variant uses title_es", es.title === post.title_es);
+}
+
+// ── postArticleFromPost: both blog types map to the homepage feed ──
+{
+  const base = {
+    slug: "my-post",
+    title_en: "My Post",
+    title_es: "Mi publicación",
+    summary_en: "EN summary",
+    summary_es: "Resumen ES",
+    published_at: "2026-03-01T10:00:00Z",
+  };
+  const com = postArticleFromPost({ ...base, blog_type: "commentary", featured: false });
+  check("commentary post maps to /commentary/<slug> url", com.url === commentaryUrl("my-post"));
+  check("commentary post source label", com.source_name === "Mexico Press Monitor — Commentary");
+  check("commentary post not featured by default", com.is_featured === false);
+
+  const dev = postArticleFromPost({ ...base, blog_type: "dev", featured: true });
+  check("dev post maps to /dev-blog/<slug> url", dev.url === devBlogUrl("my-post"));
+  check("dev post source label", dev.source_name === "Mexico Press Monitor — Dev Blog");
+  check("dev post featured flag maps to is_featured", dev.is_featured === true);
+  check("dev post url passes the aggregator blocklist", !isBlockedAggregatorUrl(dev.url));
+}
+
+// ── singleFeaturedPost: featured precedence (single hero lead) ──
+{
+  const posts = [
+    { id: "a", featured: true, published: true, published_at: "2026-01-01T00:00:00Z" },
+    { id: "b", featured: true, published: true, published_at: "2026-03-01T00:00:00Z" },
+    { id: "c", featured: false, published: true, published_at: "2026-04-01T00:00:00Z" },
+    { id: "d", featured: true, published: false, published_at: null },
+  ];
+  check("singleFeaturedPost picks newest featured+published", singleFeaturedPost(posts) === "b");
+  check("singleFeaturedPost ignores unpublished featured", singleFeaturedPost([posts[3]]) === null);
+  check("singleFeaturedPost null when none featured", singleFeaturedPost([posts[2]]) === null);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

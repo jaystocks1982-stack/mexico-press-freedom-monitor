@@ -6,7 +6,7 @@ import { isAdminSession } from "@/lib/supabase/server";
 import {
   deletePostWithHomepageSync,
   slugify,
-  syncCommentaryToHomepage,
+  syncPostToHomepage,
   uniqueSlug,
 } from "@/lib/blog";
 import type { BlogPost, BlogType } from "@/lib/types";
@@ -47,6 +47,8 @@ interface PostBody {
   body_es?: string;
   author?: string;
   published?: boolean;
+  show_in_feed?: boolean;
+  featured?: boolean;
 }
 
 function validate(body: PostBody): string | null {
@@ -84,6 +86,9 @@ export async function POST(request: NextRequest) {
     }
   }
   const published = body.published === true;
+  // Defaults: commentary shows in the feed, dev blog does not (both toggleable).
+  const showInFeed = typeof body.show_in_feed === "boolean" ? body.show_in_feed : body.blog_type === "commentary";
+  const featured = body.featured === true && published && showInFeed;
   const row = {
     blog_type: body.blog_type,
     slug,
@@ -96,6 +101,8 @@ export async function POST(request: NextRequest) {
     author: body.author?.trim() || "Jan-Albert Hootsen",
     published,
     published_at: published ? new Date().toISOString() : null,
+    show_in_feed: showInFeed,
+    featured,
   };
   const { data, error } = await supabase.from("blog_posts").insert(row).select().single();
   if (error) {
@@ -108,7 +115,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   const post = data as BlogPost;
-  if (post.published) await syncCommentaryToHomepage(supabase, post);
+  await syncPostToHomepage(supabase, post);
   revalidateBlog(post);
   return NextResponse.json({ ok: true, post });
 }
@@ -163,6 +170,18 @@ export async function PATCH(request: NextRequest) {
       ? (post.published_at ?? new Date().toISOString())
       : null;
   }
+  if (typeof body.show_in_feed === "boolean") updates.show_in_feed = body.show_in_feed;
+  if (typeof body.featured === "boolean") {
+    // Featured implies published + in-feed; unfeaturing is always allowed.
+    const published = (updates.published as boolean | undefined) ?? post.published;
+    const inFeed = (updates.show_in_feed as boolean | undefined) ?? post.show_in_feed;
+    updates.featured = body.featured === true && published && inFeed;
+    if (updates.featured === true) {
+      updates.published = true;
+      updates.show_in_feed = true;
+      updates.published_at = post.published_at ?? new Date().toISOString();
+    }
+  }
 
   const { data, error } = await supabase
     .from("blog_posts")
@@ -180,7 +199,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   const saved = data as BlogPost;
-  await syncCommentaryToHomepage(supabase, saved);
+  await syncPostToHomepage(supabase, saved);
   revalidateBlog(saved);
   return NextResponse.json({ ok: true, post: saved });
 }

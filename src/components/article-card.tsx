@@ -28,6 +28,13 @@ export function ArticleCard({ article }: { article: Article }) {
   const incidentLabel = dict.incidents[incident];
   const langBadge = dict.languageBadge[article.language];
 
+  // Original posts (commentary / dev blog) get a distinct section pill.
+  const blogSection = article.url.includes("/commentary/")
+    ? (lang === "es" ? "Opinión" : "Commentary")
+    : article.url.includes("/dev-blog/")
+      ? (lang === "es" ? "Blog técnico" : "Dev Blog")
+      : null;
+
   // Only show the summary toggle when there is a real summary (not empty and
   // not just a duplicate of the headline) — never render a dead button.
   const hasSummary =
@@ -55,6 +62,11 @@ export function ArticleCard({ article }: { article: Article }) {
           <span className="chip">{article.state === "Nacional" ? dict.stateNacional : article.state}</span>
         )}
         <span className={cn("chip border", INCIDENT_STYLES[incident])}>{incidentLabel}</span>
+        {blogSection && (
+          <span className="chip border border-indigo-300 bg-indigo-50 font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
+            {blogSection}
+          </span>
+        )}
         {article.is_featured && (
           <span className="chip border-amber-400 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-300">
             <Pin size={10} /> {dict.featured}
