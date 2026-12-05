@@ -1,0 +1,85 @@
+/**
+ * Translation fallback + EN/ES display tests — run with `npm test`.
+ */
+
+import { extractJsonObject, translateToEnglish } from "../src/lib/translate";
+import { resolveDisplayText } from "../src/lib/display";
+
+let pass = 0;
+let fail = 0;
+function check(name: string, cond: boolean) {
+  if (cond) pass++;
+  else fail++;
+  console.log(cond ? "PASS" : "FAIL", name);
+}
+
+async function main() {
+  // ── extractJsonObject ─────────────────────────────────────────────────────
+  check("plain JSON object parses",
+    JSON.stringify(extractJsonObject('{"title_en":"A","summary_en":"B"}')) === '{"title_en":"A","summary_en":"B"}');
+  check("fenced ```json block parses",
+    extractJsonObject('```json\n{"title_en":"A"}\n```')?.title_en === "A");
+  check("JSON embedded in prose parses",
+    extractJsonObject('Here you go: {"title_en":"X"} hope it helps')?.title_en === "X");
+  check("garbage → null", extractJsonObject("no json here") === null);
+  check("empty → null", extractJsonObject("") === null);
+  check("broken JSON → null", extractJsonObject('{"title_en":') === null);
+
+  // ── translateToEnglish fallback (no API key configured in tests) ──────────
+  {
+    const savedM = process.env.MISTRAL_API_KEY;
+    const savedO = process.env.OPENAI_API_KEY;
+    delete process.env.MISTRAL_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    const t = await translateToEnglish("Asesinan a periodista en Oaxaca", "Resumen");
+    check("no API key → null translation (never throws)", t.title_en === null && t.summary_en === null);
+    if (savedM) process.env.MISTRAL_API_KEY = savedM;
+    if (savedO) process.env.OPENAI_API_KEY = savedO;
+  }
+
+  // ── resolveDisplayText: EN vs ES rendering ────────────────────────────────
+  {
+    const esArticle = {
+      title: "Asesinan a fotoperiodista en Chilpancingo",
+      summary: "El periodista cubría temas de seguridad.",
+      language: "es" as const,
+      title_en: "Photojournalist killed in Chilpancingo",
+      summary_en: "The journalist covered security issues.",
+    };
+    const en = resolveDisplayText(esArticle, "en");
+    check("EN mode + ES article + title_en → English headline shown",
+      en.title === "Photojournalist killed in Chilpancingo" && en.translated === true);
+    check("EN mode uses summary_en in the drawer", en.summary === "The journalist covered security issues.");
+    check("original Spanish headline preserved for attribution", en.originalTitle === esArticle.title);
+
+    const es = resolveDisplayText(esArticle, "es");
+    check("ES mode always shows the original Spanish title",
+      es.title === esArticle.title && es.summary === esArticle.summary && !es.translated && es.originalTitle === null);
+
+    const noTrans = { ...esArticle, title_en: null, summary_en: null };
+    const enNoTrans = resolveDisplayText(noTrans, "en");
+    check("EN mode without translation falls back to original (no fake pill)",
+      enNoTrans.title === esArticle.title && !enNoTrans.translated && enNoTrans.originalTitle === null);
+
+    const enArticle = {
+      title: "Mexican journalist attacked in CDMX",
+      summary: "Police used tear gas.",
+      language: "en" as const,
+      title_en: null,
+      summary_en: null,
+    };
+    const enView = resolveDisplayText(enArticle, "en");
+    check("EN article in EN mode shows original", enView.title === enArticle.title && !enView.translated);
+    const esView = resolveDisplayText(enArticle, "es");
+    check("EN article in ES mode shows original (no title_es)",
+      esView.title === enArticle.title && !esView.translated);
+
+    const blank = { ...esArticle, title_en: "   " };
+    check("blank title_en treated as missing", !resolveDisplayText(blank, "en").translated);
+  }
+
+  console.log(`\n${pass} passed, ${fail} failed`);
+  if (fail > 0) process.exit(1);
+}
+
+main();

@@ -5,6 +5,8 @@ import { normalizeUrl } from "@/lib/scraper/normalize";
 
 import { parsePublishedAt } from "@/lib/publishedAt";
 
+import { translateToEnglish } from "@/lib/translate";
+
 import { revalidatePath } from "next/cache";
 import { detectIncidentType, detectState } from "@/lib/scraper/tags";
 import type { IncidentType, Lang, SourceType } from "@/lib/types";
@@ -45,17 +47,30 @@ export async function POST(request: NextRequest) {
     publishedAt = parsed;
   }
 
+  // English translation for Spanish custom links (manual title_en wins);
+  // nulls on missing API key / API error — never blocks saving the link.
+  const summaryText = body.summary ? String(body.summary) : null;
+  let titleEn = typeof body.title_en === "string" && body.title_en.trim() ? body.title_en.trim() : null;
+  let summaryEn = typeof body.summary_en === "string" && body.summary_en.trim() ? body.summary_en.trim() : null;
+  if (language === "es" && !titleEn) {
+    const t = await translateToEnglish(title, summaryText);
+    titleEn = t.title_en;
+    summaryEn = summaryEn ?? t.summary_en;
+  }
+
   const supabase = createAdminClient();
   const { data, error } = await supabase
     .from("articles")
     .insert({
       title,
+      title_en: titleEn,
+      summary_en: summaryEn,
       url,
       source_name: String(body.source_name ?? "Manual").trim() || "Manual",
       source_type: sourceType,
       language,
       published_at: publishedAt,
-      summary: body.summary ? String(body.summary) : null,
+      summary: summaryText,
       state: body.state ? String(body.state) : detectState(haystack),
       incident_type: body.incident_type ? String(body.incident_type) : detectIncidentType(haystack),
       is_featured: !!body.is_featured,
@@ -97,6 +112,8 @@ export async function PATCH(request: NextRequest) {
     const normalized = normalizeUrl(body.url);
     if (normalized) updates.url = normalized;
   }
+  if (typeof body.title_en === "string") updates.title_en = body.title_en.trim() || null;
+  if (typeof body.summary_en === "string") updates.summary_en = body.summary_en.trim() || null;
   if (body.published_at !== undefined && body.published_at !== null) {
     const parsed = parsePublishedAt(body.published_at);
     if (!parsed) {
@@ -106,6 +123,21 @@ export async function PATCH(request: NextRequest) {
   }
 
   const supabase = createAdminClient();
+
+  // If the (possibly updated) article is Spanish and no manual English title
+  // was supplied, keep the translation fresh. Best-effort, never blocking.
+  if (!("title_en" in updates)) {
+    const { data: row } = await supabase.from("articles").select("language,title,summary").eq("id", id).single();
+    const lang = (updates.language as Lang | undefined) ?? (row?.language as Lang | undefined) ?? "es";
+    if (lang === "es") {
+      const t = await translateToEnglish(
+        (updates.title as string | undefined) ?? String(row?.title ?? ""),
+        String(row?.summary ?? "") || null
+      );
+      updates.title_en = t.title_en;
+      if (!("summary_en" in updates)) updates.summary_en = t.summary_en;
+    }
+  }
 
   // Only one story may be pinned: featuring an article unfeatures all others.
   if (updates.is_featured === true) {

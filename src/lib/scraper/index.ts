@@ -13,6 +13,8 @@ import {
   truncateWords,
 } from "./normalize";
 import { assessRelevance } from "./relevance";
+
+import { translateToEnglish } from "../translate";
 import { detectIncidentType, detectState } from "./tags";
 
 // Tuned for Vercel Hobby's 60s hard limit: 5s per-feed abort, batches of 12,
@@ -39,6 +41,8 @@ interface Candidate {
   image_url: string | null;
   state: string | null;
   incident_type: import("../types").IncidentType;
+  title_en?: string | null;
+  summary_en?: string | null;
 }
 
 /**
@@ -435,6 +439,18 @@ export async function runScrape(
   // Final hard guard right before the upsert: no aggregator/redirect URL is
   // ever written to Supabase, regardless of which source produced it.
   const finalList = deduped.filter((c) => !isBlockedAggregatorUrl(c.url));
+
+  // Scrape-time translation: Spanish items get an English headline/summary
+  // (best-effort — a missing key or API error just leaves nulls and never
+  // fails the scrape). Skipped when the soft time budget is nearly spent.
+  const esItems = finalList.filter((c) => c.language === "es");
+  if (esItems.length > 0 && Date.now() - t0 < TIME_BUDGET_MS - 10000) {
+    await mapPool(esItems, 4, async (c) => {
+      const t = await translateToEnglish(c.title, c.summary);
+      c.title_en = t.title_en;
+      c.summary_en = t.summary_en;
+    });
+  }
 
   // Thumbnails come straight from the RSS XML (media:content / media:thumbnail
   // / enclosure / first <img>) — no per-article page fetches during cron runs.

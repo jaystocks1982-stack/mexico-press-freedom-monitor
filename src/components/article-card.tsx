@@ -6,6 +6,8 @@ import type { Article } from "@/lib/types";
 import { useLang } from "./providers";
 import { cn, formatDateTime, relativeTime } from "@/lib/utils";
 
+import { resolveDisplayText } from "@/lib/display";
+
 const INCIDENT_STYLES: Record<string, string> = {
   killing: "border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300",
   violence_attack:
@@ -28,6 +30,10 @@ export function ArticleCard({ article }: { article: Article }) {
   const incidentLabel = dict.incidents[incident];
   const langBadge = dict.languageBadge[article.language];
 
+  // EN visitors get the English translation of Spanish articles (when
+  // available); ES visitors always see the original Spanish text.
+  const display = resolveDisplayText(article, lang);
+
   // Original posts (commentary / dev blog) get a distinct section pill.
   const blogSection = article.url.includes("/commentary/")
     ? (lang === "es" ? "Opinión" : "Commentary")
@@ -38,9 +44,9 @@ export function ArticleCard({ article }: { article: Article }) {
   // Only show the summary toggle when there is a real summary (not empty and
   // not just a duplicate of the headline) — never render a dead button.
   const hasSummary =
-    !!article.summary &&
-    article.summary.trim().length > 0 &&
-    article.summary.trim() !== article.title.trim();
+    !!display.summary &&
+    display.summary.trim().length > 0 &&
+    display.summary.trim() !== display.title.trim();
 
   return (
     <article className="hairline py-5 first:pt-0">
@@ -58,6 +64,14 @@ export function ArticleCard({ article }: { article: Article }) {
         >
           {langBadge}
         </span>
+        {display.translated && (
+          <span
+            className="chip border border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-300"
+            title={lang === "es" ? "Traducido del español al inglés" : "Translated from Spanish to English"}
+          >
+            {dict.translatedPill}
+          </span>
+        )}
         {article.state && (
           <span className="chip">{article.state === "Nacional" ? dict.stateNacional : article.state}</span>
         )}
@@ -83,10 +97,15 @@ export function ArticleCard({ article }: { article: Article }) {
               rel="noopener noreferrer"
               className="underline-offset-4 hover:underline"
             >
-              {article.title}
+              {display.title}
             </a>{" "}
             <ExternalLink size={14} className="inline text-neutral-400" aria-hidden />
           </h2>
+          {display.translated && display.originalTitle && (
+            <p className="mt-0.5 text-xs italic text-neutral-400 dark:text-neutral-500">
+              {display.originalTitle}
+            </p>
+          )}
 
           {hasSummary && (
             <div className="mt-1.5">
@@ -96,7 +115,7 @@ export function ArticleCard({ article }: { article: Article }) {
                   !expanded && "line-clamp-2"
                 )}
               >
-                {article.summary}
+                {display.summary}
               </p>
               <button
                 type="button"

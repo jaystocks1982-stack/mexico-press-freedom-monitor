@@ -23,6 +23,10 @@ export interface Article {
   language: Lang;
   published_at: string;
   summary: string | null;
+  title_en?: string | null;
+  summary_en?: string | null;
+  title_es?: string | null;
+  summary_es?: string | null;
   image_url: string | null;
   state: string | null;
   incident_type: IncidentType | null;

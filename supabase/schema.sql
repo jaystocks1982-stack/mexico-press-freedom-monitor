@@ -51,6 +51,10 @@ create table if not exists public.articles (
   language      text not null check (language in ('en','es')),
   published_at  timestamptz not null,
   summary       text,
+  title_en      text,                          -- LLM translation of an ES headline for EN readers
+  summary_en    text,                          -- LLM translation of an ES summary for EN readers
+  title_es      text,                          -- (optional) translation of an EN headline for ES readers
+  summary_es    text,
   image_url     text,                          -- article thumbnail (media:content/enclosure/<img>)
   state         text,                          -- Mexican state or 'Nacional'
   incident_type text check (
@@ -63,6 +67,12 @@ create table if not exists public.articles (
   is_hidden     boolean not null default false, -- soft delete; scraper skips re-import
   created_at    timestamptz not null default now()
 );
+
+-- Migration for existing databases:
+--   alter table public.articles add column if not exists title_en   text;
+--   alter table public.articles add column if not exists summary_en text;
+--   alter table public.articles add column if not exists title_es   text;
+--   alter table public.articles add column if not exists summary_es text;
 
 create index if not exists articles_published_at_idx on public.articles (published_at desc);
 create index if not exists articles_language_idx       on public.articles (language);

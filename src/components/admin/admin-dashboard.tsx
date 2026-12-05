@@ -466,6 +466,8 @@ function EditArticleModal({
     state: article.state ?? "Nacional",
     incident_type: article.incident_type ?? "general",
     published_date: toMexicoCityDateInput(article.published_at),
+    title_en: article.title_en ?? "",
+    summary_en: article.summary_en ?? "",
   });
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
@@ -496,6 +498,12 @@ function EditArticleModal({
         </Field>
         <Field label={dict.summary}>
           <textarea className="input" rows={3} value={form.summary} onChange={(e) => set({ summary: e.target.value })} />
+        </Field>
+        <Field label={dict.fieldTitleEn}>
+          <input className="input" value={form.title_en} onChange={(e) => set({ title_en: e.target.value })} />
+        </Field>
+        <Field label={dict.fieldSummaryEn}>
+          <textarea className="input" rows={2} value={form.summary_en} onChange={(e) => set({ summary_en: e.target.value })} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label={dict.fieldLanguage}>
