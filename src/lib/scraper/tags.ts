@@ -77,16 +77,23 @@ const INCIDENT_PATTERNS: Array<{ type: IncidentType; re: RegExp }> = [
     re: /asesin(a|ó|aron|ato|ado)|homicidio|mataron|asesinaron|muerto a (balazos|golpes)|killed|murdered|slain|shot dead|beheaded/i,
   },
   {
+    // Press-censorship / journalist-surveillance only: clear press terms are
+    // required — highway C4 "videovigilancia", raids ("allanamiento/cateo")
+    // and generic law-enforcement words never land here. Classification only
+    // runs on items that already passed the press-subject Gate 1.
     type: "censorship_surveillance",
-    re: /censura|censurado|espionaje|pegasus|vigilancia masiva|spyware|surveillance|bloque(o|aron|ar)|dado de baja|bajaron el sitio|allanamiento|cateo|raided|censored|blocked/i,
+    re: /censura|censurado|autocensura|espionaje|pegasus|spyware|surveillance|vigilancia (masiva|a|de|contra) (periodistas?|la prensa|medios)|intervenci[oó]n de comunicaciones|bloqueo (informativo|de se[ñn]al|del sitio)|bloquearon (la se[ñn]al|el sitio)|bajar (la )?nota|bajaron el sitio|eliminar publicaci[oó]n|restricci[oó]n a la prensa|veto a la prensa|dado de baja|censored|blocked/i,
   },
   {
+    // Judicial harassment of the press: requires an explicit legal-action
+    // phrase (demanda/querella/orden…) — bare "demandas de extinción de
+    // dominio" in corruption stories must not tag this.
     type: "judicial_harassment",
-    re: /acoso judicial|orden de aprehensi|citatorio|demanda (penal|en contra)|denuncia penal|proceso judicial|juicio contra|law suit|lawsuit|sued|prosecut(ed|ion)|arrest warrant|wanted/i,
+    re: /acoso judicial|acoso legal|orden de aprehensi|citatorio|demanda (penal|en contra|por da[ñn]o moral|millonaria)|demandas contra|querella|denuncia penal|proceso judicial|juicio contra|slapp|law ?suit|sued|prosecut(ed|ion)|arrest warrant|wanted/i,
   },
   {
     type: "violence_attack",
-    re: /agred|agres|ataque|atacaron|amenaz|golpe|herido|balead|tirote|secuestr|desaparecid|desplazamiento forzado|hostig|expuls|attacked|assaulted|threaten|kidnapped|abducted|disappeared|beaten|shot|stabbed/i,
+    re: /agred|agres|ataque|atacaron|amenaz|golpe|herido|balead|tirote|secuestr|desaparec|desplazamiento forzado|hostig|expuls|allanamiento|cateo|raided|attacked|assaulted|threaten|kidnapped|abducted|disappeared|beaten|shot|stabbed/i,
   },
   {
     type: "policy_protection",

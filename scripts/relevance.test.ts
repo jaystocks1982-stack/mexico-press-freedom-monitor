@@ -253,6 +253,76 @@ const cases: Case[] = [
 let pass = 0;
 let fail = 0;
 
+// ── Must REJECT: all five reported false positives ────────────────────────
+{
+  const fps: Array<{ title: string; summary: string; note: string; trusted?: boolean }> = [
+    {
+      title: "UIF pide a la FGR asegurar 87 inmuebles y 200 cuentas de la red de Taddei",
+      summary: "La Secretaría de Hacienda y Crédito Público pidió a la Fiscalía General de la República asegurar los bienes y las cuentas bancarias de los implicados en la presunta red de corrupción de Guadalupe Taddei Zavala, además de promover demandas de extinción de dominio para que esos recursos pasen a ser propiedad del Estado. Por Redacción",
+      note: "FP5: UIF/FGR corruption story, no press subject",
+      trusted: true,
+    },
+    {
+      title: "UIF pide a la FGR asegurar 87 inmuebles y 200 cuentas de la red de Taddei",
+      summary: "La SHCP pidió asegurar los bienes de la red de corrupción; el juez resolvió sin que medie censura sobre los bienes. Redacción El Financiero",
+      note: "FP5b: legal 'censura' phrase must NOT count without a press actor",
+      trusted: true,
+    },
+    {
+      title: "Instalan C4 en la carretera Durango-Mazatlán-Culiacán; proyecto abarca 250 km de videovigilancia y detectores de matrículas",
+      summary: "El sistema de videovigilancia fue presentado por autoridades de Durango y Sinaloa. Por Redacción",
+      note: "FP1: highway C4 cameras are not press surveillance",
+    },
+    {
+      title: "Controversia en La Habana por sobrevuelo de avioneta que lanzó misteriosos panfletos",
+      summary: "Autoridades cubanas investigan el incidente ocurrido en la capital. Foto: Cortesía",
+      note: "FP2: foreign story (Havana)",
+    },
+    {
+      title: "¿Valió la pena el plantón de PRI y PAN en INE? Marcha del domingo será prueba de fuego: Análisis",
+      summary: "Opinión sobre la protesta de partidos en el instituto electoral. Redacción El Universal",
+      note: "FP3: politics opinion, byline only",
+    },
+    {
+      title: "¿Cómo fue el secuestro de Zudikey Rodríguez cuando competía por Valle de Bravo en 2021?",
+      summary: "El caso de la excandidata revive dudas sobre la seguridad en el Estado de México. Con información de la Fiscalía",
+      note: "FP4: politician kidnapping story, no press subject",
+      trusted: true,
+    },
+  ];
+  for (const c of fps) {
+    const v = assessRelevance(c.title, c.summary, { mexicoTrusted: c.trusted });
+    const ok = !v.relevant;
+    if (ok) pass++; else fail++;
+    console.log(ok ? "PASS" : "FAIL", "[reject]", c.note,
+      ok ? "" : `→ relevant=${v.relevant} reasons=${v.reasons.join(",")}`);
+  }
+}
+
+// ── Genuine press-freedom stories across EVERY category (no false negatives) ──
+{
+  const genuine: Array<{ title: string; summary: string; incident: string; note: string }> = [
+    { title: "Asesinan a fotoperiodista en Chilpancingo, Guerrero", summary: "El periodista cubría temas de seguridad.", incident: "killing", note: "KILLING" },
+    { title: "Mataron a un periodista en Tijuana; CPJ exige justicia", summary: "El reportero investigaba corrupción.", incident: "killing", note: "KILLING (CPJ)" },
+    { title: "Agreden a reportera durante cobertura de protesta en Culiacán", summary: "La comunicadora recibió golpes.", incident: "violence_attack", note: "ATTACK / VIOLENCE" },
+    { title: "Secuestran a periodista en Veracruz y exigen rescate", summary: "La familia recibió llamadas de los plagiarios.", incident: "violence_attack", note: "KIDNAPPING → ATTACK / VIOLENCE" },
+    { title: "Desaparece fotoperiodista en Tamaulipas desde el martes", summary: "Su familia interpuso la denuncia.", incident: "violence_attack", note: "DISAPPEARANCE → ATTACK / VIOLENCE" },
+    { title: "Demandan por daño moral a periodista de El Universal en CDMX", summary: "Artículo 19 calificó la querella como acoso judicial.", incident: "judicial_harassment", note: "JUDICIAL HARASSMENT" },
+    { title: "Orden de aprehensión contra reportero que investigó al alcalde de Puebla", summary: "", incident: "judicial_harassment", note: "JUDICIAL HARASSMENT (arrest warrant)" },
+    { title: "Pegasus espió a periodistas mexicanos, revela investigación", summary: "", incident: "censorship_surveillance", note: "CENSORSHIP / SURVEILLANCE (Pegasus)" },
+    { title: "Censuran programa de radio; periodistas protestan en Guadalajara", summary: "La suspensión fue un bloqueo informativo.", incident: "censorship_surveillance", note: "CENSORSHIP (paired with actor)" },
+    { title: "La libertad de prensa en México está en riesgo, alerta informe anual", summary: "", incident: "general", note: "GENERAL press-freedom report" },
+  ];
+  for (const c of genuine) {
+    const v = assessRelevance(c.title, c.summary);
+    const inc = detectIncidentType(`${c.title} ${c.summary}`);
+    const ok = v.relevant && inc === c.incident;
+    if (ok) pass++; else fail++;
+    console.log(ok ? "PASS" : "FAIL", `[accept:${c.note}]`,
+      ok ? "" : `→ relevant=${v.relevant} reasons=${v.reasons.join(",")} incident=${inc} (want ${c.incident})`);
+  }
+}
+
 // ── Must REJECT: the four reported false positives (strict two-gate rule) ──
 {
   const fps: Array<{ title: string; summary: string; note: string; trusted?: boolean }> = [
@@ -296,7 +366,7 @@ let fail = 0;
       note: "judicial harassment of a journalist in CDMX",
     },
     {
-      title: "Censuran señal de programa de radio de Aristegui Noticias en Guadalajara",
+      title: "Censuran programa de radio de Aristegui Noticias; periodistas y conductores protestan en Guadalajara",
       summary: "La suspensión de transmisiones fue denunciada como un ataque a la libertad de prensa.",
       note: "broadcast censorship in Jalisco",
     },

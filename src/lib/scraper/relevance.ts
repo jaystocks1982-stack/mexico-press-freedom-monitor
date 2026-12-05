@@ -34,9 +34,10 @@ const PRESS_ANCHORS =
   /periodista(s)?|periodismo|reportero(a?s)?|comunicador(a|es|as)|fotoperiodista(s)?|fotógraf(o|a) de prensa|corresponsal(es)?|camarógraf(o|a)|columnista(s)?|articulista(s)?|cartonista(s)?|editorialista|medio(s)? de comunicación|medio(s)? digital(es)?|sitio(s)? de noticias|portal(es)? de noticias|prensa|noticiero(s)?|estación de radio|canal de televisión|libertad de (prensa|expresión)|press freedom|freedom of (the )?press|journalist(s)?|journalism|reporter(s)?|news outlet(s)?|media outlet(s)?|the press|correspondent(s)?|cameraman|photojournalist(s)?|newsroom(s)?|columnist(s)?|opinion column/i;
 
 /**
- * Gate 1 - mandatory press/journalism SUBJECT terms (unambiguous actors and
- * institutions of journalism). Matched case- and accent-insensitively on the
- * byline-stripped title+summary. Bare words like "prensa" alone, "medio
+ * Gate 1 - mandatory press/journalism SUBJECT terms (unambiguous actors,
+ * institutions and press-freedom phrases). Matched case- and
+ * accent-insensitively with word boundaries on the byline-stripped,
+ * accent-stripped title+summary. Bare words like "prensa" alone, "medio
  * digital", "noticiero" or "C4/videovigilancia" do NOT qualify.
  */
 const STRICT_PRESS_SUBJECT = (() => {
@@ -48,7 +49,7 @@ const STRICT_PRESS_SUBJECT = (() => {
     "locutoras?", "medios? de comunicacion", "medio de comunicacion",
     "redaccion", "sala de redaccion", "periodicos?", "diario", "semanarios?",
     "portales? informativos?", "portal informativo",
-    "libertad de prensa", "libertad de expresion", "censura", "autocensura",
+    "libertad de prensa", "libertad de expresion", "autocensura",
     "acoso judicial", "derecho a la informacion", "secreto profesional",
     "publicidad oficial", "gasto en publicidad", "control de (los )?medios",
     "regulacion de medios", "ley mordaza", "mordaza",
@@ -58,11 +59,27 @@ const STRICT_PRESS_SUBJECT = (() => {
     // English actors & institutions
     "journalists?", "journalism", "reporters?", "photojournalists?",
     "media workers?", "newsrooms?", "newspapers?", "news outlets?",
-    "press freedom", "freedom of the press", "censorship",
-    "judicial harassment", "slapp",
+    "press freedom", "freedom of the press", "judicial harassment", "slapp",
   ].join("|");
-  return new RegExp(`(^|[^a-z])(?:${alt})([^a-z]|$)`, "i");
+  return new RegExp(`\\b(?:${alt})\\b`, "i");
 })();
+
+/**
+ * Ambiguous topic words ("censura", "censorship") only count as a press
+ * subject when PAIRED with a core press/journalism term in the same
+ * title+snippet — a legal phrase like "extinción de dominio sin censura" in
+ * a corruption story must not qualify. (Word boundaries keep "autocensura"
+ * from matching the bare stem.)
+ */
+/**
+ * Gate 1 verdict on normalized (accent-stripped, lowercased) text.
+ * The bare censura/censorship family is deliberately NOT standalone: it only
+ * ever passes together with a core term (pairing is automatic, since any
+ * co-occurring actor/institution term already matches STRICT_PRESS_SUBJECT).
+ */
+export function hasPressSubject(normText: string): boolean {
+  return STRICT_PRESS_SUBJECT.test(normText);
+}
 
 /**
  * Remove newsroom byline / credit boilerplate so that "Por Redacción",
@@ -79,7 +96,7 @@ export function stripBylineBoilerplate(text: string): string {
 }
 
 const INCIDENT_ANCHORS =
-  /atac|agred|agresión|amenaz|asesin|mataron|homicidio|desaparici|secuestr|herido|balead|tirote|golpiz|hostig|acoso|demanda|denuncia|querella|citatorio|orden de aprehensi|allanamiento|cateo|expuls|desplazad|censura|autocensura|self-censorship|guardar silencio|silenciad|bloque|espionaje|pegasus|vigilancia|spyware|surveillance|dado de baja|attacked|assaulted|threaten|killed|murdered|slain|kidnapped|abducted|disappeared|beaten|shot|stabbed|raided|censored|blocked|sued|prosecut|harass|silenced/i;
+  /atac|agred|agresión|amenaz|asesin|mataron|homicidio|desaparec|secuestr|herido|balead|tirote|golpiz|hostig|acoso|demanda|denuncia|querella|citatorio|orden de aprehensi|allanamiento|cateo|expuls|desplazad|censura|autocensura|self-censorship|guardar silencio|silenciad|bloque|espionaje|pegasus|vigilancia|spyware|surveillance|dado de baja|attacked|assaulted|threaten|killed|murdered|slain|kidnapped|abducted|disappeared|beaten|shot|stabbed|raided|censored|blocked|sued|prosecut|harass|silenced/i;
 
 const WATCHDOG_ANCHORS =
   /art[íi]culo ?19|article ?19|cpj|committee to protect journalists|rsf|reporteros sin fronteras|reporters without borders|propuesta c[íi]vica|cimac|mecanismo de protecci|protección a periodistas|ifj|international federation of journalists/i;
@@ -163,7 +180,7 @@ const NOISE_PATTERNS: Array<{ re: RegExp; label: string }> = [
 ];
 
 const STRONG_VIOLENCE =
-  /asesin|mataron|homicidio|killed|murdered|slain|shot dead|beheaded|agred|atac|secuestr|desaparici|attacked|assaulted|kidnapped|abducted|disappeared/i;
+  /asesin|mataron|homicidio|killed|murdered|slain|shot dead|beheaded|agred|atac|secuestr|desaparec|attacked|assaulted|kidnapped|abducted|disappeared/i;
 
 export interface RelevanceVerdict {
   relevant: boolean;
@@ -230,7 +247,7 @@ export function assessRelevance(
   }
 
   // 2. Gate 1 - mandatory strict press/journalism SUBJECT match (byline-stripped).
-  const pressSubject = STRICT_PRESS_SUBJECT.test(normText);
+  const pressSubject = hasPressSubject(normText);
   if (pressSubject) score += 2; else reasons.push("no-press-subject");
 
   // 3. incident / policy signal
