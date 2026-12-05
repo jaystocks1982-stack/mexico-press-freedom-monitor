@@ -70,6 +70,19 @@ export async function POST(request: NextRequest) {
     body.slug?.trim() || body.title_en,
     new Set((existing ?? []).filter((r) => r.blog_type === body.blog_type).map((r) => r.slug))
   );
+  // If the caller supplied an explicit slug that already exists, refuse with
+  // 409 instead of silently uniquifying (prevents rapid double-submit dupes).
+  if (body.slug?.trim()) {
+    const taken = (existing ?? []).some(
+      (r) => r.blog_type === body.blog_type && r.slug === slugify(body.slug)
+    );
+    if (taken) {
+      return NextResponse.json(
+        { error: `A post with slug "${slugify(body.slug)}" already exists in this blog` },
+        { status: 409 }
+      );
+    }
+  }
   const published = body.published === true;
   const row = {
     blog_type: body.blog_type,
@@ -85,7 +98,15 @@ export async function POST(request: NextRequest) {
     published_at: published ? new Date().toISOString() : null,
   };
   const { data, error } = await supabase.from("blog_posts").insert(row).select().single();
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    if (error.code === "23505") {
+      return NextResponse.json(
+        { error: `A post with slug "${row.slug}" already exists in this blog` },
+        { status: 409 }
+      );
+    }
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
   const post = data as BlogPost;
   if (post.published) await syncCommentaryToHomepage(supabase, post);
   revalidateBlog(post);
@@ -112,7 +133,23 @@ export async function PATCH(request: NextRequest) {
 
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (body.blog_type === "dev" || body.blog_type === "commentary") updates.blog_type = body.blog_type;
-  if (typeof body.slug === "string" && body.slug.trim()) updates.slug = slugify(body.slug);
+  if (typeof body.slug === "string" && body.slug.trim()) {
+    const newSlug = slugify(body.slug);
+    const { data: clash } = await supabase
+      .from("blog_posts")
+      .select("id")
+      .eq("blog_type", updates.blog_type ?? post.blog_type)
+      .eq("slug", newSlug)
+      .neq("id", id)
+      .maybeSingle();
+    if (clash) {
+      return NextResponse.json(
+        { error: `A post with slug "${newSlug}" already exists in this blog` },
+        { status: 409 }
+      );
+    }
+    updates.slug = newSlug;
+  }
   if (typeof body.title_en === "string") updates.title_en = body.title_en.trim();
   if (typeof body.title_es === "string") updates.title_es = body.title_es.trim();
   if (typeof body.summary_en === "string") updates.summary_en = body.summary_en.trim() || null;
@@ -133,7 +170,15 @@ export async function PATCH(request: NextRequest) {
     .eq("id", id)
     .select()
     .single();
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    if (error.code === "23505") {
+      return NextResponse.json(
+        { error: `A post with slug "${String(updates.slug ?? "")}" already exists in this blog` },
+        { status: 409 }
+      );
+    }
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
   const saved = data as BlogPost;
   await syncCommentaryToHomepage(supabase, saved);
   revalidateBlog(saved);

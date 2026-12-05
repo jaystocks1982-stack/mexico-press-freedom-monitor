@@ -34,26 +34,42 @@ export function BlogManager({
   const [filter, setFilter] = useState<"all" | BlogType>("all");
   const [editing, setEditing] = useState<BlogPost | null>(null);
   const [showNew, setShowNew] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const visible = posts.filter((p) => (filter === "all" ? true : p.blog_type === filter));
 
   const save = async (form: typeof EMPTY_FORM, id?: string) => {
-    const res = await fetch("/api/admin/blog", {
-      method: id ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(id ? { id, ...form } : form),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setMsg(data.error ?? "save failed");
-      return;
+    if (saving) return; // hard guard against double-clicks
+    setSaving(true);
+    setBanner(null);
+    try {
+      const res = await fetch("/api/admin/blog", {
+        method: id ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(id ? { id, ...form } : form),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBanner({ type: "err", text: `${b.error}: ${data.error ?? res.statusText}` });
+        return;
+      }
+      const post = data.post as BlogPost;
+      // refresh the list immediately; transition the editor onto the saved
+      // post so further saves UPDATE instead of inserting duplicates
+      onChanged(id ? posts.map((p) => (p.id === id ? post : p)) : [post, ...posts]);
+      setShowNew(false);
+      setEditing(post);
+      setBanner({
+        type: "ok",
+        text: post.published ? b.publishedOk : b.saved,
+      });
+      setTimeout(() => setBanner((cur) => (cur?.type === "ok" ? null : cur)), 5000);
+    } catch (e) {
+      setBanner({ type: "err", text: `${b.error}: ${e instanceof Error ? e.message : String(e)}` });
+    } finally {
+      setSaving(false);
     }
-    const post = data.post as BlogPost;
-    onChanged(id ? posts.map((p) => (p.id === id ? post : p)) : [post, ...posts]);
-    setEditing(null);
-    setShowNew(false);
-    setMsg(b.saved);
   };
 
   const togglePublish = async (p: BlogPost) => {
@@ -95,7 +111,18 @@ export function BlogManager({
           <Plus size={15} /> {b.newPost}
         </button>
       </div>
-      {msg && <p className="text-sm text-emerald-600 dark:text-emerald-400">{msg}</p>}
+      {banner && (
+        <p
+          role="alert"
+          className={`rounded-md border px-3 py-2 text-sm font-medium ${
+            banner.type === "ok"
+              ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+              : "border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
+          }`}
+        >
+          {banner.text}
+        </p>
+      )}
 
       {visible.length === 0 ? (
         <p className="py-8 text-center text-sm text-neutral-500">{b.noPosts}</p>
@@ -133,10 +160,12 @@ export function BlogManager({
       {(showNew || editing) && (
         <PostForm
           initial={editing ? editing : EMPTY_FORM}
+          saving={saving}
           onSave={(form) => save(form, editing?.id)}
           onClose={() => {
             setShowNew(false);
             setEditing(null);
+            setBanner(null);
           }}
         />
       )}
@@ -162,10 +191,12 @@ function ActionBtn({
 
 function PostForm({
   initial,
+  saving,
   onSave,
   onClose,
 }: {
   initial: typeof EMPTY_FORM | BlogPost;
+  saving: boolean;
   onSave: (f: typeof EMPTY_FORM) => void;
   onClose: () => void;
 }) {
@@ -247,10 +278,15 @@ function PostForm({
         {field(b.bodyEs, form.body_es, (v) => set({ body_es: v }), { textarea: true })}
       </div>
       <div className="mt-4 flex gap-2">
-        <button type="button" onClick={() => onSave(form)} className="btn btn-primary">
-          {b.save}
+        <button
+          type="button"
+          onClick={() => onSave(form)}
+          disabled={saving}
+          className="btn btn-primary disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {saving ? b.saving : b.save}
         </button>
-        <button type="button" onClick={onClose} className="btn">
+        <button type="button" onClick={onClose} disabled={saving} className="btn disabled:opacity-60">
           {b.cancel}
         </button>
       </div>
