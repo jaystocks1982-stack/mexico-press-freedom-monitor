@@ -179,6 +179,16 @@ const NOISE_PATTERNS: Array<{ re: RegExp; label: string }> = [
   { re: bounded("turismo|hotel|viaje|playa|turista|vacaciones"), label: "travel" },
 ];
 
+/**
+ * Cultural/arts/book-fair noise: FIL Guadalajara interviews, cartoonist or
+ * author profiles that mention "libertad de expresión" only in passing. These
+ * must NOT match as GENERAL unless a real incident signal (proximity to an
+ * incident word, a watchdog, or a policy/legal anchor like censorship) is
+ * also present.
+ */
+const CULTURAL_NOISE =
+  /feria (internacional )?del libro|\bfil\b|guadalajara book fair|book fair|festival literario|caricaturista|cartonista|ilustrador(a)?|viñetista|novelista|escritor(a)?|poeta|literatura|biblioteca|mundo editorial|entrevista|perfil periodístico/i;
+
 const STRONG_VIOLENCE =
   /asesin|mataron|homicidio|killed|murdered|slain|shot dead|beheaded|agred|atac|secuestr|desaparec|attacked|assaulted|kidnapped|abducted|disappeared/i;
 
@@ -268,6 +278,15 @@ export function assessRelevance(
       reasons.push(`noise:${noise.label}`);
       return { relevant: false, score: -1, reasons, mexicoAnchor };
     }
+  }
+
+  // Cultural/arts profiles only pass with a REAL incident signal (proximity
+  // to violence/harassment, a watchdog org, or a policy/legal anchor) — a
+  // passing "libertad de expresión" mention in a book-fair interview is not
+  // a press-freedom story.
+  if (CULTURAL_NOISE.test(cleanText) && !proximity && !watchdog && !policy) {
+    reasons.push("cultural-noise");
+    return { relevant: false, score: -1, reasons, mexicoAnchor };
   }
 
   const relevant =

@@ -158,7 +158,7 @@ function rejectBucket(reasons: string[]): string {
     if (r === "no-press-anchor" || r === "no-press-subject") return "press";
     if (r === "no-signal") return "signal";
     if (r === "blocked-url") return "blocked-url";
-    if (r.startsWith("noise:")) return "noise";
+    if (r.startsWith("noise:") || r === "cultural-noise") return "noise";
   }
   return "other";
 }

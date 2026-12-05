@@ -253,6 +253,38 @@ const cases: Case[] = [
 let pass = 0;
 let fail = 0;
 
+// ── Must REJECT: cultural / book-fair profiles mentioning press freedom in passing ──
+{
+  const cultural = [
+    {
+      title: "FIL Guadalajara: entrevista con la caricaturista que retrata la política mexicana",
+      summary: "La autora platica sobre su obra y menciona la libertad de expresión en México.",
+      note: "FIL book-fair cartoonist interview — no incident",
+    },
+    {
+      title: "Perfil: el ilustrador que documenta protestas en la Ciudad de México",
+      summary: "Su trabajo aborda la libertad de expresión desde el arte.",
+      note: "artist profile mentioning libertad de expresión",
+    },
+  ];
+  for (const c of cultural) {
+    const v = assessRelevance(c.title, c.summary);
+    const ok = !v.relevant;
+    if (ok) pass++; else fail++;
+    console.log(ok ? "PASS" : "FAIL", "[reject]", c.note,
+      ok ? "" : "→ relevant=" + v.relevant + " reasons=" + v.reasons.join(","));
+  }
+  // …but a book-fair story ABOUT censorship of a cartoonist must pass.
+  const real = assessRelevance(
+    "Censuran libro del caricaturista en la Feria del Libro de Guadalajara; autor denuncia veto",
+    "Organizaciones de periodistas exigieron explicaciones en Jalisco."
+  );
+  const okReal = real.relevant;
+  if (okReal) pass++; else fail++;
+  console.log(okReal ? "PASS" : "FAIL", "[accept] book-fair censorship of a cartoonist IS press news",
+    okReal ? "" : "→ reasons=" + real.reasons.join(","));
+}
+
 // ── Must REJECT: all five reported false positives ────────────────────────
 {
   const fps: Array<{ title: string; summary: string; note: string; trusted?: boolean }> = [

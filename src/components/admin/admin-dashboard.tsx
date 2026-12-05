@@ -307,6 +307,34 @@ function ArticlesPanel({
   const [filter, setFilter] = useState<"all" | "hidden" | "featured">("all");
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [translateBusy, setTranslateBusy] = useState(false);
+  const [translateMsg, setTranslateMsg] = useState<string | null>(null);
+
+  // One-click backfill: translate all ES articles whose title_en is NULL.
+  const backfillTranslations = async () => {
+    if (translateBusy) return;
+    setTranslateBusy(true);
+    setTranslateMsg(null);
+    try {
+      const res = await fetch("/api/admin/backfill-translations", { method: "POST" });
+      const data = await res.json();
+      if (res.ok) {
+        setTranslateMsg(
+          dict.translateResult
+            .replace("{t}", String(data.translated))
+            .replace("{s}", String(data.scanned))
+            .replace("{r}", String(data.remaining))
+        );
+        if (data.hint) setTranslateMsg((m) => `${m} — ${data.hint}`);
+      } else {
+        setTranslateMsg(`⚠ ${data.error ?? res.statusText}`);
+      }
+    } catch (e) {
+      setTranslateMsg(`⚠ ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setTranslateBusy(false);
+    }
+  };
 
   const patch = async (id: string, patchBody: Record<string, unknown>) => {
     const res = await fetch("/api/admin/articles", {
@@ -360,10 +388,24 @@ function ArticlesPanel({
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          onClick={backfillTranslations}
+          disabled={translateBusy}
+          className="btn disabled:opacity-60"
+          title="Translate ES articles that have no title_en yet"
+        >
+          {translateBusy ? dict.translateRunning : dict.translateBtn}
+        </button>
         <button type="button" onClick={() => setShowAdd(true)} className="btn ml-auto">
           <Plus size={15} /> {dict.addArticle}
         </button>
       </div>
+      {translateMsg && (
+        <p role="status" className="rounded-md border border-neutral-300 px-3 py-2 text-xs text-neutral-600 dark:border-neutral-700 dark:text-neutral-300">
+          {translateMsg}
+        </p>
+      )}
 
       {visible.length === 0 ? (
         <p className="py-8 text-center text-sm text-neutral-500">{dict.noArticles}</p>
