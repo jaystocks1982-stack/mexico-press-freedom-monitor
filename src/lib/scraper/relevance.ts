@@ -13,7 +13,11 @@ import { stripAccents } from "../utils";
  *      entities (FGR, FEADLE, Mecanismo de Protección, INAI, Artículo 19
  *      México…) — appears in the title or summary. Coming from CPJ, RSF or a
  *      Mexican outlet does NOT imply Mexico.
- *   2. PRESS: a press/journalist anchor term is present.
+ *   2. PRESS (Gate 1, strict): an unambiguous press/journalism-SUBJECT term
+ *      (periodista, reportero, medio de comunicacion, redaccion, libertad de
+ *      prensa, Articulo 19, CPJ...) must appear in the title or lead snippet
+ *      AFTER byline boilerplate ("Por Redaccion", "Foto: ...") is stripped.
+ *      Crime/violence words alone NEVER qualify an article.
  *   3. SIGNAL: an incident anchor in proximity to a press anchor, a known
  *      watchdog, a press-freedom phrase, or a media-policy / legal-harassment
  *      anchor (censorship, official advertising, licensing, acoso judicial…),
@@ -28,6 +32,51 @@ import { stripAccents } from "../utils";
 
 const PRESS_ANCHORS =
   /periodista(s)?|periodismo|reportero(a?s)?|comunicador(a|es|as)|fotoperiodista(s)?|fotógraf(o|a) de prensa|corresponsal(es)?|camarógraf(o|a)|columnista(s)?|articulista(s)?|cartonista(s)?|editorialista|medio(s)? de comunicación|medio(s)? digital(es)?|sitio(s)? de noticias|portal(es)? de noticias|prensa|noticiero(s)?|estación de radio|canal de televisión|libertad de (prensa|expresión)|press freedom|freedom of (the )?press|journalist(s)?|journalism|reporter(s)?|news outlet(s)?|media outlet(s)?|the press|correspondent(s)?|cameraman|photojournalist(s)?|newsroom(s)?|columnist(s)?|opinion column/i;
+
+/**
+ * Gate 1 - mandatory press/journalism SUBJECT terms (unambiguous actors and
+ * institutions of journalism). Matched case- and accent-insensitively on the
+ * byline-stripped title+summary. Bare words like "prensa" alone, "medio
+ * digital", "noticiero" or "C4/videovigilancia" do NOT qualify.
+ */
+const STRICT_PRESS_SUBJECT = (() => {
+  const alt = [
+    // Spanish actors & institutions
+    "periodistas?", "periodismo", "reporteros?", "reporteras?",
+    "comunicadores?", "comunicadoras?", "fotoperiodistas?", "camarografos?",
+    "camarografas?", "columnistas?", "editorialistas?", "locutores?",
+    "locutoras?", "medios? de comunicacion", "medio de comunicacion",
+    "redaccion", "sala de redaccion", "periodicos?", "diario", "semanarios?",
+    "portales? informativos?", "portal informativo",
+    "libertad de prensa", "libertad de expresion", "censura", "autocensura",
+    "acoso judicial", "derecho a la informacion", "secreto profesional",
+    "publicidad oficial", "gasto en publicidad", "control de (los )?medios",
+    "regulacion de medios", "ley mordaza", "mordaza",
+    "articulo 19", "article 19", "cpj",
+    "comite para la proteccion de los periodistas",
+    "reporteros sin fronteras", "rsf", "mecanismo de proteccion",
+    // English actors & institutions
+    "journalists?", "journalism", "reporters?", "photojournalists?",
+    "media workers?", "newsrooms?", "newspapers?", "news outlets?",
+    "press freedom", "freedom of the press", "censorship",
+    "judicial harassment", "slapp",
+  ].join("|");
+  return new RegExp(`(^|[^a-z])(?:${alt})([^a-z]|$)`, "i");
+})();
+
+/**
+ * Remove newsroom byline / credit boilerplate so that "Por Redacción",
+ * "Redacción El Universal" or "Foto: Cuartoscuro" can never satisfy Gate 1
+ * via the word "redacción". Applied to title+summary before matching.
+ */
+export function stripBylineBoilerplate(text: string): string {
+  return text
+    .replace(/\b(foto|fotos|video|videos|fuente|imagen|grafico|gráfico|créditos?)\s*:\s*[^\n|]{0,80}/gi, " ")
+    .replace(/\bpor\s+(la\s+|el\s+)?redacción\b[^\n|]{0,40}/gi, " ")
+    .replace(/\bde\s+(la\s+)?redacción\b[^\n|]{0,40}/gi, " ")
+    .replace(/\bredacción\s+[A-ZÁÉÍÓÚÑÜ][\w.]{0,30}(?:\s+[A-ZÁÉÍÓÚÑÜ][\w.]{0,30}){0,2}/g, " ")
+    .replace(/\bcon\s+información\s+de\b[^\n|]{0,60}/gi, " ");
+}
 
 const INCIDENT_ANCHORS =
   /atac|agred|agresión|amenaz|asesin|mataron|homicidio|desaparici|secuestr|herido|balead|tirote|golpiz|hostig|acoso|demanda|denuncia|querella|citatorio|orden de aprehensi|allanamiento|cateo|expuls|desplazad|censura|autocensura|self-censorship|guardar silencio|silenciad|bloque|espionaje|pegasus|vigilancia|spyware|surveillance|dado de baja|attacked|assaulted|threaten|killed|murdered|slain|kidnapped|abducted|disappeared|beaten|shot|stabbed|raided|censored|blocked|sued|prosecut|harass|silenced/i;
@@ -81,7 +130,7 @@ const FOREIGN_COUNTRIES = (() => {
     "nigeria", "colombia", "venezuela", "gaza", "israel", "palestin", "ukraine",
     "russia", "peru", "ecuador", "brazil", "brasil", "argentina", "guatemala",
     "honduras", "el salvador", "nicaragua", "cuba", "haiti", "chile", "bolivia",
-    "costa rica", "panama", "dominican republic", "canada", "china", "iran",
+    "costa rica", "panama", "dominican republic", "canada", "china", "iran", "habana", "havana",
     "syria", "yemen", "lebanon", "egypt", "india", "sudan", "united states",
     "usa", "u.s.", "britain", "france", "germany", "spain",
     "nigerian", "colombian", "venezuelan", "ukrainian", "russian", "peruvian",
@@ -159,7 +208,10 @@ export function assessRelevance(
 ): RelevanceVerdict {
   const titleNorm = stripAccents(title).toLowerCase();
   const text = `${title} ${summary ?? ""}`;
-  const normText = stripAccents(text).toLowerCase();
+  // Byline boilerplate ("Por Redacción", "Foto: …") must never count as a
+  // journalism-subject match, so strip it before any gate runs.
+  const cleanText = stripBylineBoilerplate(text);
+  const normText = stripAccents(cleanText).toLowerCase();
   const reasons: string[] = [];
   let score = 0;
 
@@ -177,15 +229,15 @@ export function assessRelevance(
     return { relevant: false, score: -1, reasons: ["foreign-anchored", ...reasons], mexicoAnchor };
   }
 
-  // 2. press anchor
-  const press = PRESS_ANCHORS.test(text);
-  if (press) score += 2; else reasons.push("no-press-anchor");
+  // 2. Gate 1 - mandatory strict press/journalism SUBJECT match (byline-stripped).
+  const pressSubject = STRICT_PRESS_SUBJECT.test(normText);
+  if (pressSubject) score += 2; else reasons.push("no-press-subject");
 
   // 3. incident / policy signal
-  const proximity = anchorProximity(text);
-  const watchdog = WATCHDOG_ANCHORS.test(text);
-  const pressFreedomPhrase = PRESS_FREEDOM_PHRASES.test(text);
-  const policy = POLICY_ANCHORS.test(text);
+  const proximity = anchorProximity(cleanText);
+  const watchdog = WATCHDOG_ANCHORS.test(cleanText);
+  const pressFreedomPhrase = PRESS_FREEDOM_PHRASES.test(cleanText);
+  const policy = POLICY_ANCHORS.test(cleanText);
   if (proximity) score += 3;
   if (watchdog) score += 3;
   if (pressFreedomPhrase) score += 2;
@@ -195,14 +247,14 @@ export function assessRelevance(
   // Noise exclusion: sports/entertainment/etc. unless strong violence on press.
   const noise = NOISE_PATTERNS.find((n) => n.re.test(text));
   if (noise) {
-    if (!(press && STRONG_VIOLENCE.test(text) && (proximity || watchdog))) {
+    if (!(pressSubject && STRONG_VIOLENCE.test(cleanText) && (proximity || watchdog))) {
       reasons.push(`noise:${noise.label}`);
       return { relevant: false, score: -1, reasons, mexicoAnchor };
     }
   }
 
   const relevant =
-    mexico && press && (proximity || watchdog || pressFreedomPhrase || policy);
+    mexico && pressSubject && (proximity || watchdog || pressFreedomPhrase || policy);
   if (!relevant && reasons.length === 0) reasons.push("below-threshold");
   return { relevant, score, reasons, mexicoAnchor };
 }

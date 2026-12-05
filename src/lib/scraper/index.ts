@@ -151,7 +151,7 @@ function rejectBucket(reasons: string[]): string {
   for (const r of reasons) {
     if (r === "foreign-anchored") return "foreign";
     if (r === "no-mexico") return "mexico";
-    if (r === "no-press-anchor") return "press";
+    if (r === "no-press-anchor" || r === "no-press-subject") return "press";
     if (r === "no-signal") return "signal";
     if (r === "blocked-url") return "blocked-url";
     if (r.startsWith("noise:")) return "noise";
@@ -218,7 +218,7 @@ async function candidateFromItem(
       summary,
       image_url: item.imageUrl ?? null,
       state,
-      incident_type: detectIncidentType(haystack),
+      incident_type: detectIncidentType(`${title} ${rawSummary}`),
     },
     reasons: [],
   };

@@ -252,6 +252,81 @@ const cases: Case[] = [
 
 let pass = 0;
 let fail = 0;
+
+// ── Must REJECT: the four reported false positives (strict two-gate rule) ──
+{
+  const fps: Array<{ title: string; summary: string; note: string; trusted?: boolean }> = [
+    {
+      title: "Instalan C4 en la carretera Durango-Mazatlán-Culiacán; proyecto abarca 250 km de videovigilancia y detectores de matrículas",
+      summary: "El sistema de videovigilancia fue presentado por autoridades de Durango y Sinaloa. Por Redacción",
+      note: "FP1: C4/videovigilancia is surveillance hardware, not press freedom",
+    },
+    {
+      title: "Controversia en La Habana por sobrevuelo de avioneta que lanzó misteriosos panfletos",
+      summary: "Autoridades cubanas investigan el incidente ocurrido en la capital. Foto: Cortesía",
+      note: "FP2: purely foreign story (Havana, Cuba)",
+    },
+    {
+      title: "¿Valió la pena el plantón de PRI y PAN en INE? Marcha del domingo será prueba de fuego: Análisis",
+      summary: "Opinión sobre la protesta de partidos en el instituto electoral. Redacción El Universal",
+      note: "FP3: politics opinion; 'Redacción' byline must not satisfy Gate 1",
+    },
+    {
+      title: "¿Cómo fue el secuestro de Zudikey Rodríguez cuando competía por Valle de Bravo en 2021?",
+      summary: "El caso de la excandidata revive dudas sobre la seguridad en el Estado de México. Con información de la Fiscalía",
+      note: "FP4: crime story about a politician, no press/journalism subject",
+      trusted: true, // even a trusted .mx source must not pass Gate 1
+    },
+  ];
+  for (const c of fps) {
+    const v = assessRelevance(c.title, c.summary, { mexicoTrusted: c.trusted });
+    const ok = !v.relevant;
+    if (ok) pass++; else fail++;
+    console.log(ok ? "PASS" : "FAIL", "[reject]", c.note,
+      ok ? "" : `→ got relevant=${v.relevant} reasons=${v.reasons.join(",")}`);
+  }
+}
+
+// ── Must ACCEPT: genuine press-freedom stories under the strict gate ──────
+{
+  const accept: Array<{ title: string; summary: string; note: string }> = [
+    {
+      title: "Demandan por daño moral a periodista de El Universal tras publicar investigación en CDMX",
+      summary: "La querella contra el reportero fue calificada como acoso judicial por Artículo 19.",
+      note: "judicial harassment of a journalist in CDMX",
+    },
+    {
+      title: "Censuran señal de programa de radio de Aristegui Noticias en Guadalajara",
+      summary: "La suspensión de transmisiones fue denunciada como un ataque a la libertad de prensa.",
+      note: "broadcast censorship in Jalisco",
+    },
+    {
+      title: "Reporteros Sin Fronteras exige a México investigar el espionaje con Pegasus a la prensa",
+      summary: "RSF documentó nuevos casos de vigilancia contra periodistas mexicanos.",
+      note: "RSF/Pegasus against Mexican press",
+    },
+  ];
+  for (const c of accept) {
+    const v = assessRelevance(c.title, c.summary);
+    const ok = v.relevant;
+    if (ok) pass++; else fail++;
+    console.log(ok ? "PASS" : "FAIL", "[accept]", c.note,
+      ok ? "" : `→ got relevant=${v.relevant} reasons=${v.reasons.join(",")}`);
+  }
+}
+
+// ── Byline boilerplate must never satisfy Gate 1 ───────────────────────────
+{
+  const v = assessRelevance(
+    "Balacera en restaurante de Polanco deja tres heridos",
+    "México, a 12 de marzo. Por Redacción | Foto: Cuartoscuro"
+  );
+  const ok = !v.relevant;
+  if (ok) pass++; else fail++;
+  console.log(ok ? "PASS" : "FAIL", "[reject] crime story whose only 'redacción' is the byline",
+    ok ? "" : `→ relevant=${v.relevant} reasons=${v.reasons.join(",")}`);
+}
+
 for (const c of cases) {
   const v = assessRelevance(c.title, c.summary ?? "");
   const ok = v.relevant === c.expect;
