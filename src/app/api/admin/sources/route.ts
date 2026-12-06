@@ -3,14 +3,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isAdminSession } from "@/lib/supabase/server";
 import type { Lang, SourceType } from "@/lib/types";
 
-export const dynamic = "force-dynamic";
+import { buildSourceUpdates, SOURCE_TYPES } from "@/lib/sourceUpdates";
 
-const SOURCE_TYPES: SourceType[] = [
-  "watchdog",
-  "national",
-  "regional",
-  "international",
-];
+export const dynamic = "force-dynamic";
 
 /** POST: add a new RSS/scrape source. */
 export async function POST(request: NextRequest) {
@@ -51,14 +46,10 @@ export async function PATCH(request: NextRequest) {
   const id = String(body.id ?? "");
   if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
 
-  const updates: Record<string, unknown> = {};
-  if (typeof body.active === "boolean") updates.active = body.active;
-  if (typeof body.name === "string") updates.name = body.name.trim();
-  if (typeof body.url === "string") updates.url = body.url.trim();
-  if (typeof body.type === "string" && SOURCE_TYPES.includes(body.type as SourceType)) {
-    updates.type = body.type;
+  const { updates, error: buildErr } = buildSourceUpdates(body);
+  if (buildErr || !updates) {
+    return NextResponse.json({ error: buildErr ?? "no fields to update" }, { status: 400 });
   }
-  if (body.language === "en" || body.language === "es") updates.language = body.language;
 
   const supabase = createAdminClient();
   const { data, error } = await supabase
@@ -69,4 +60,22 @@ export async function PATCH(request: NextRequest) {
     .single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true, source: data });
+}
+
+/** DELETE: remove a source by id. Historical articles are preserved —
+ *  articles.source_id (if present) is nulled first; there is no cascade. */
+export async function DELETE(request: NextRequest) {
+  if (!(await isAdminSession())) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const id = request.nextUrl.searchParams.get("id") ?? String((await request.json().catch(() => ({})))?.id ?? "");
+  if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
+
+  const supabase = createAdminClient();
+  // Best-effort: detach any articles referencing this source (no-op if the
+  // column doesn't exist) so previously ingested rows are never deleted.
+  await supabase.from("articles").update({ source_id: null }).eq("source_id", id).then(() => undefined, () => undefined);
+  const { error } = await supabase.from("sources").delete().eq("id", id);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ ok: true });
 }

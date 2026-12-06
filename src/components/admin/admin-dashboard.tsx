@@ -758,8 +758,13 @@ function SourcesPanel({
 }) {
   const { lang, dict } = useLang();
   const [showAdd, setShowAdd] = useState(false);
+  const [editing, setEditing] = useState<Source | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const toggle = async (s: Source) => {
+    setBanner(null);
     const res = await fetch("/api/admin/sources", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -768,21 +773,68 @@ function SourcesPanel({
     if (res.ok) {
       const { source } = await res.json();
       onChanged(sources.map((x) => (x.id === s.id ? source : x)));
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setBanner({ type: "err", text: String(data.error ?? res.statusText) });
     }
   };
 
+  const remove = async (s: Source) => {
+    setBanner(null);
+    const res = await fetch(`/api/admin/sources?id=${s.id}`, { method: "DELETE" });
+    if (res.ok) {
+      onChanged(sources.filter((x) => x.id !== s.id));
+      setConfirmDeleteId(null);
+      setBanner({ type: "ok", text: dict.sourceDeleted });
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setBanner({ type: "err", text: String(data.error ?? res.statusText) });
+      setConfirmDeleteId(null);
+    }
+  };
+
+  const q = query.trim().toLowerCase();
+  const visible = q
+    ? sources.filter(
+        (s) =>
+          s.name.toLowerCase().includes(q) ||
+          s.url.toLowerCase().includes(q) ||
+          s.type.toLowerCase().includes(q)
+      )
+    : sources;
+
   return (
     <section className="mt-6 space-y-4">
-      <div className="flex justify-end">
-        <button type="button" onClick={() => setShowAdd(true)} className="btn">
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          className="input !w-auto min-w-52 flex-1 sm:max-w-xs"
+          placeholder={dict.searchSources}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label={dict.searchSources}
+        />
+        <button type="button" onClick={() => setShowAdd(true)} className="btn ml-auto">
           <Plus size={15} /> {dict.addSource}
         </button>
       </div>
-      {sources.length === 0 ? (
+      {banner && (
+        <p
+          role="alert"
+          className={`rounded-md border px-3 py-2 text-xs font-medium ${
+            banner.type === "ok"
+              ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+              : "border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
+          }`}
+        >
+          {banner.text}
+        </p>
+      )}
+      {visible.length === 0 ? (
         <p className="py-8 text-center text-sm text-neutral-500">{dict.noSources}</p>
       ) : (
         <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
-          {sources.map((s) => (
+          {visible.map((s) => (
             <li key={s.id} className={`flex flex-wrap items-center gap-3 py-3 ${s.active ? "" : "opacity-50"}`}>
               <div className="min-w-0 flex-1">
                 <p className="font-medium">{s.name}</p>
@@ -796,12 +848,79 @@ function SourcesPanel({
                 {s.active ? dict.active : dict.inactive}
               </span>
               <ActionBtn onClick={() => toggle(s)}>{dict.toggleActive}</ActionBtn>
+              <ActionBtn onClick={() => { setEditing(s); setConfirmDeleteId(null); setBanner(null); }}>
+                {dict.edit}
+              </ActionBtn>
+              {confirmDeleteId === s.id ? (
+                <>
+                  <ActionBtn onClick={() => remove(s)}>
+                    {dict.deleteSource} ✓
+                  </ActionBtn>
+                  <ActionBtn onClick={() => setConfirmDeleteId(null)}>{dict.cancel}</ActionBtn>
+                </>
+              ) : (
+                <ActionBtn onClick={() => { setConfirmDeleteId(s.id); setBanner(null); }}>
+                  {dict.deleteSource}
+                </ActionBtn>
+              )}
             </li>
           ))}
         </ul>
       )}
+      {confirmDeleteId && (
+        <p role="status" className="text-xs text-amber-600 dark:text-amber-400">
+          {dict.confirmDeleteSource}
+        </p>
+      )}
       {showAdd && <AddSourceModal onClose={() => setShowAdd(false)} onAdded={(s) => { onChanged([...sources, s]); setShowAdd(false); }} />}
+      {editing && (
+        <EditSourceModal
+          source={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(s) => {
+            onChanged(sources.map((x) => (x.id === s.id ? s : x)));
+            setEditing(null);
+            setBanner({ type: "ok", text: dict.sourceSaved });
+          }}
+          onError={(msg) => setBanner({ type: "err", text: msg })}
+        />
+      )}
     </section>
+  );
+}
+
+function SourceFormFields({
+  form,
+  set,
+}: {
+  form: { name: string; url: string; type: SourceType; language: Lang };
+  set: (patch: Partial<typeof form>) => void;
+}) {
+  const { dict } = useLang();
+  return (
+    <>
+      <Field label={dict.fieldSource}>
+        <input className="input" value={form.name} onChange={(e) => set({ name: e.target.value })} />
+      </Field>
+      <Field label={dict.sourceUrl}>
+        <input className="input" placeholder="https://…/feed/" value={form.url} onChange={(e) => set({ url: e.target.value })} />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={dict.sourceType}>
+          <select className="input" value={form.type} onChange={(e) => set({ type: e.target.value as SourceType })}>
+            {SOURCE_TYPES.map((t) => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label={dict.fieldLanguage}>
+          <select className="input" value={form.language} onChange={(e) => set({ language: e.target.value as Lang })}>
+            <option value="es">ES</option>
+            <option value="en">EN</option>
+          </select>
+        </Field>
+      </div>
+    </>
   );
 }
 
@@ -838,31 +957,68 @@ function AddSourceModal({
   return (
     <Modal title={dict.addSource} onClose={onClose}>
       <div className="space-y-3">
-        <Field label={dict.fieldSource}>
-          <input className="input" value={form.name} onChange={(e) => set({ name: e.target.value })} />
-        </Field>
-        <Field label={dict.sourceUrl}>
-          <input className="input" placeholder="https://…/feed/" value={form.url} onChange={(e) => set({ url: e.target.value })} />
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={dict.sourceType}>
-            <select className="input" value={form.type} onChange={(e) => set({ type: e.target.value as SourceType })}>
-              {SOURCE_TYPES.map((t) => (
-                <option key={t} value={t}>{t}</option>
-              ))}
-            </select>
-          </Field>
-          <Field label={dict.fieldLanguage}>
-            <select className="input" value={form.language} onChange={(e) => set({ language: e.target.value as Lang })}>
-              <option value="es">ES</option>
-              <option value="en">EN</option>
-            </select>
-          </Field>
-        </div>
+        <SourceFormFields form={form} set={set} />
         {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className="btn">{dict.cancel}</button>
           <button type="button" onClick={save} disabled={busy || !form.name || !form.url} className="btn btn-primary">
+            {busy ? dict.loading : dict.save}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function EditSourceModal({
+  source,
+  onClose,
+  onSaved,
+  onError,
+}: {
+  source: Source;
+  onClose: () => void;
+  onSaved: (s: Source) => void;
+  onError: (msg: string) => void;
+}) {
+  const { dict } = useLang();
+  const [form, setForm] = useState({
+    name: source.name,
+    url: source.url,
+    type: source.type,
+    language: source.language,
+    active: source.active,
+  });
+  const [busy, setBusy] = useState(false);
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+
+  const save = async () => {
+    setBusy(true);
+    const res = await fetch("/api/admin/sources", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: source.id, ...form }),
+    });
+    setBusy(false);
+    const data = await res.json();
+    if (!res.ok) {
+      onError(String(data.error ?? res.statusText));
+      return;
+    }
+    onSaved(data.source);
+  };
+
+  return (
+    <Modal title={dict.editSource} onClose={onClose}>
+      <div className="space-y-3">
+        <SourceFormFields form={form} set={set} />
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={form.active} onChange={(e) => set({ active: e.target.checked })} />
+          {dict.active}
+        </label>
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="btn">{dict.cancel}</button>
+          <button type="button" onClick={save} disabled={busy || !form.name.trim() || !form.url.trim()} className="btn btn-primary">
             {busy ? dict.loading : dict.save}
           </button>
         </div>
