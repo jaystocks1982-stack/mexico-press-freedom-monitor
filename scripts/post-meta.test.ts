@@ -72,9 +72,15 @@ check("dev badge bilingual", postBadge("dev") === "DEV BLOG · BLOG TÉCNICO");
     og.type === "article" && og.publishedTime === "2026-03-01T10:00:00.000Z" &&
     og.siteName === "Mexico Press Freedom Monitor" &&
     og.url === "https://www.mexicopressmonitor.org/commentary/why-mexico-press-freedom-matters");
+  const ogImages = (md.openGraph as { images?: Array<{ url: string; width: number; height: number }> }).images;
+  check("OG images point at static /og-logo.png 1200x630",
+    Array.isArray(ogImages) && ogImages[0]?.url === "https://www.mexicopressmonitor.org/og-logo.png" &&
+    ogImages[0]?.width === 1200 && ogImages[0]?.height === 630);
   const tw = md.twitter as Record<string, unknown>;
   check("twitter summary_large_image with title+description",
     tw.card === "summary_large_image" && tw.title === post.title_en && tw.description === post.summary_en);
+  check("twitter images use static og-logo.png",
+    Array.isArray(tw.images) && tw.images[0] === "https://www.mexicopressmonitor.org/og-logo.png");
   check("canonical alternates set", Boolean((md.alternates as { canonical?: string })?.canonical?.includes("/commentary/")));
 
   const dev = postMetadata({ ...post, blog_type: "dev" }, "dev");

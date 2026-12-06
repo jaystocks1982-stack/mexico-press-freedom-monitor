@@ -4,6 +4,14 @@ import type { BlogPost, BlogType } from "./types";
 
 import { SITE_URL } from "./blog";
 
+/** Static, crawler-proof social card served from /public. */
+export const OG_LOGO_IMAGE = {
+  url: `${SITE_URL}/og-logo.png`,
+  width: 1200,
+  height: 630,
+  alt: "MPFM — Mexico Press Freedom Monitor",
+} as const;
+
 /**
  * Shared, unit-tested helpers for per-post OpenGraph/Twitter metadata and
  * social-card text (used by /commentary/[slug] and /dev-blog/[slug]).
@@ -71,11 +79,13 @@ export function postMetadata(post: BlogPost, blogType: BlogType): Metadata {
       siteName: "Mexico Press Freedom Monitor",
       url,
       locale: "en_US",
+      images: [OG_LOGO_IMAGE],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
+      images: [OG_LOGO_IMAGE.url],
     },
   };
 }

@@ -40,14 +40,21 @@ export const metadata: Metadata = {
       "Real-time coverage of attacks, censorship & media safety in Mexico. / Cobertura en tiempo real de ataques, censura y seguridad de medios en México.",
     locale: "es_MX",
     alternateLocale: ["en_US"],
-    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Mexico Press Freedom Monitor" }],
+    images: [
+      {
+        url: `${siteUrl}/og-logo.png`,
+        width: 1200,
+        height: 630,
+        alt: "MPFM — Mexico Press Freedom Monitor",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "Mexico Press Freedom Monitor · Monitor de Libertad de Prensa en México",
     description:
       "Real-time coverage of attacks, censorship & media safety in Mexico. / Cobertura en tiempo real de ataques, censura y seguridad de medios en México.",
-    images: ["/opengraph-image"],
+    images: [`${siteUrl}/og-logo.png`],
   },
 };
 
