@@ -58,10 +58,10 @@ export function Header() {
     `btn hidden md:inline-flex ${pathname === href ? "!bg-neutral-200 dark:!bg-neutral-700" : ""}`;
 
   return (
-    <header className="hairline sticky top-0 z-40 bg-paper/90 backdrop-blur dark:bg-charcoal/90">
+    <header className="hairline sticky top-0 z-40 w-full max-w-full overflow-x-hidden bg-paper/90 backdrop-blur dark:bg-charcoal/90">
       <div className="mx-auto flex w-full max-w-editorial items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-6">
         <Link href="/" className="min-w-0 flex-1" onClick={() => setMenuOpen(false)}>
-          <h1 className="truncate font-serif text-xl font-semibold leading-tight tracking-tight sm:text-2xl">
+          <h1 className="font-serif text-xl font-semibold leading-tight tracking-tight sm:text-2xl">
             {dict.siteTitle}
           </h1>
           <p className="hidden text-xs text-neutral-500 dark:text-neutral-400 md:block">
@@ -121,7 +121,7 @@ export function Header() {
         </nav>
 
         {/* Mobile controls (< md): language, theme, menu button */}
-        <div className="flex items-center gap-1.5 md:hidden">
+        <div className="flex shrink-0 items-center gap-1.5 md:hidden">
           <div
             role="group"
             aria-label="Language"
