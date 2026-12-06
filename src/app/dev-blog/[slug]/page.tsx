@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getPostBySlug } from "@/lib/blog";
+import { postMetadata } from "@/lib/postMeta";
 import { BlogPostView } from "@/components/blog-post-view";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,7 @@ export async function generateMetadata({
   const supabase = await createServerSupabaseClient();
   const post = await getPostBySlug(supabase, "dev", slug);
   if (!post) return {};
-  return { title: post.title_en, description: post.summary_en ?? undefined };
+  return postMetadata(post, "dev");
 }
 
 export default async function DevBlogPostPage({
