@@ -33,6 +33,8 @@ async function main() {
     delete process.env.OPENAI_API_KEY;
     const t = await translateToEnglish("Asesinan a periodista en Oaxaca", "Resumen");
     check("no API key → null translation (never throws)", t.title_en === null && t.summary_en === null);
+    check("no API key → error message is surfaced, not swallowed",
+      typeof t.error === "string" && t.error.includes("MISTRAL_API_KEY"));
     if (savedM) process.env.MISTRAL_API_KEY = savedM;
     if (savedO) process.env.OPENAI_API_KEY = savedO;
   }
@@ -76,6 +78,17 @@ async function main() {
 
     const blank = { ...esArticle, title_en: "   " };
     check("blank title_en treated as missing", !resolveDisplayText(blank, "en").translated);
+  }
+
+  // fake key → the HTTP call fails, but the error must be reported
+  {
+    const savedM = process.env.MISTRAL_API_KEY;
+    process.env.MISTRAL_API_KEY = "sk-fake-key-for-test";
+    const t = await translateToEnglish("Título", "Resumen");
+    check("API failure → nulls + error surfaced",
+      t.title_en === null && typeof t.error === "string" && t.error.length > 0);
+    if (savedM) process.env.MISTRAL_API_KEY = savedM;
+    else delete process.env.MISTRAL_API_KEY;
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);

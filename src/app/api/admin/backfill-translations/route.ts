@@ -52,6 +52,7 @@ export async function POST(_request: NextRequest) {
   const targets = rows ?? [];
   let translated = 0;
   let failed = 0;
+  let apiError: string | null = null;
   let i = 0;
   const workers = Array.from({ length: Math.min(CONCURRENCY, targets.length) }, async () => {
     while (i < targets.length) {
@@ -60,6 +61,7 @@ export async function POST(_request: NextRequest) {
       const row = targets[idx];
       try {
         const t = await translateToEnglish(row.title, row.summary ?? null);
+        if (t.error && !apiError) apiError = t.error;
         if (t.title_en) {
           const { error: upErr } = await supabase
             .from("articles")
@@ -95,9 +97,11 @@ export async function POST(_request: NextRequest) {
     failed,
     remaining: remaining ?? 0,
     partial: Date.now() - t0 > TIME_BUDGET_MS,
+    apiError,
     hint:
-      translated + failed > 0 && translated === 0
+      apiError ??
+      (translated + failed > 0 && translated === 0
         ? "No MISTRAL_API_KEY/OPENAI_API_KEY configured on the server — add it in Vercel env vars and .env.local"
-        : undefined,
+        : undefined),
   });
 }

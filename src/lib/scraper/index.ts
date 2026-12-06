@@ -447,8 +447,10 @@ export async function runScrape(
   if (esItems.length > 0 && Date.now() - t0 < TIME_BUDGET_MS - 10000) {
     await mapPool(esItems, 4, async (c) => {
       const t = await translateToEnglish(c.title, c.summary);
-      c.title_en = t.title_en;
-      c.summary_en = t.summary_en;
+      // Only set keys when we actually have a translation, so the upsert
+      // never references unmigrated columns with nulls.
+      if (t.title_en) c.title_en = t.title_en;
+      if (t.summary_en) c.summary_en = t.summary_en;
     });
   }
 
@@ -471,10 +473,13 @@ export async function runScrape(
       error &&
       (error.code === "42703" ||
         error.code === "PGRST204" ||
-        /image_url/.test(error.message ?? ""))
+        /image_url|title_en|summary_en|title_es|summary_es/.test(error.message ?? ""))
     ) {
-      // image_url column not migrated yet — retry without it (graceful fallback)
-      const withoutImage = withImage.map(({ image_url, ...rest }) => rest);
+      // image_url / translation columns not migrated yet — retry without
+      // them (graceful fallback so the scrape still saves the article)
+      const withoutImage = withImage.map(
+        ({ image_url, title_en, summary_en, title_es, summary_es, ...rest }) => rest
+      );
       const retry = await supabase
         .from("articles")
         .upsert(withoutImage, { onConflict: "url", ignoreDuplicates: true })

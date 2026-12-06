@@ -11,9 +11,9 @@
 export interface EnTranslation {
   title_en: string | null;
   summary_en: string | null;
+  /** populated when the call failed (missing key, HTTP error, timeout, bad JSON) */
+  error?: string;
 }
-
-const NULL_TRANSLATION: EnTranslation = { title_en: null, summary_en: null };
 
 const TIMEOUT_MS = 8000;
 
@@ -94,11 +94,22 @@ async function callOpenAI(apiKey: string, title: string, summary: string | null)
 export async function translateToEnglish(title: string, summary: string | null): Promise<EnTranslation> {
   const mistralKey = process.env.MISTRAL_API_KEY;
   const openaiKey = process.env.OPENAI_API_KEY;
+  if (!mistralKey && !openaiKey) {
+    return {
+      title_en: null,
+      summary_en: null,
+      error: "no MISTRAL_API_KEY or OPENAI_API_KEY configured on the server",
+    };
+  }
   try {
     if (mistralKey) return await callMistral(mistralKey, title, summary);
-    if (openaiKey) return await callOpenAI(openaiKey, title, summary);
-  } catch {
-    return NULL_TRANSLATION;
+    return await callOpenAI(openaiKey!, title, summary);
+  } catch (e) {
+    // Nulls keep scraping/saving alive, but the error is reported (never swallowed).
+    return {
+      title_en: null,
+      summary_en: null,
+      error: e instanceof Error ? e.message : String(e),
+    };
   }
-  return NULL_TRANSLATION;
 }

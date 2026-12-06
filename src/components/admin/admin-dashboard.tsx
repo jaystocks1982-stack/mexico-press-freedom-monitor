@@ -325,7 +325,8 @@ function ArticlesPanel({
             .replace("{s}", String(data.scanned))
             .replace("{r}", String(data.remaining))
         );
-        if (data.hint) setTranslateMsg((m) => `${m} — ${data.hint}`);
+        if (data.apiError) setTranslateMsg((m) => `${m} — API error: ${data.apiError}`);
+        else if (data.hint) setTranslateMsg((m) => `${m} — ${data.hint}`);
       } else {
         setTranslateMsg(`⚠ ${data.error ?? res.statusText}`);
       }
@@ -336,7 +337,10 @@ function ArticlesPanel({
     }
   };
 
+  const [patchError, setPatchError] = useState<string | null>(null);
+
   const patch = async (id: string, patchBody: Record<string, unknown>) => {
+    setPatchError(null);
     const res = await fetch("/api/admin/articles", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -349,6 +353,14 @@ function ArticlesPanel({
           a.id === id ? article : patchBody.is_featured === true ? { ...a, is_featured: false } : a
         )
       );
+    } else {
+      // Surface the exact server/Supabase error instead of failing silently.
+      let msg = `${res.status} ${res.statusText}`;
+      try {
+        const data = await res.json();
+        if (data.error) msg = String(data.error);
+      } catch { /* keep status text */ }
+      setPatchError(msg);
     }
   };
 
@@ -404,6 +416,11 @@ function ArticlesPanel({
       {translateMsg && (
         <p role="status" className="rounded-md border border-neutral-300 px-3 py-2 text-xs text-neutral-600 dark:border-neutral-700 dark:text-neutral-300">
           {translateMsg}
+        </p>
+      )}
+      {patchError && (
+        <p role="alert" className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+          {patchError}
         </p>
       )}
 

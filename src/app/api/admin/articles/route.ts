@@ -7,6 +7,8 @@ import { parsePublishedAt } from "@/lib/publishedAt";
 
 import { translateToEnglish } from "@/lib/translate";
 
+import { buildArticleUpdates, shouldRetranslate } from "@/lib/articleUpdates";
+
 import { revalidatePath } from "next/cache";
 import { detectIncidentType, detectState } from "@/lib/scraper/tags";
 import type { IncidentType, Lang, SourceType } from "@/lib/types";
@@ -63,8 +65,8 @@ export async function POST(request: NextRequest) {
     .from("articles")
     .insert({
       title,
-      title_en: titleEn,
-      summary_en: summaryEn,
+      ...(titleEn ? { title_en: titleEn } : {}),
+      ...(summaryEn ? { summary_en: summaryEn } : {}),
       url,
       source_name: String(body.source_name ?? "Manual").trim() || "Manual",
       source_type: sourceType,
@@ -93,49 +95,37 @@ export async function PATCH(request: NextRequest) {
   if (!(await isAdminSession())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const body = await request.json();
+  const body = (await request.json()) as Record<string, unknown>;
   const id = String(body.id ?? "");
   if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
 
-  const updates: Record<string, unknown> = {};
-  if (typeof body.title === "string") updates.title = body.title.trim();
-  if (typeof body.summary === "string") updates.summary = body.summary;
-  if (typeof body.source_name === "string") updates.source_name = body.source_name.trim();
-  if (typeof body.is_hidden === "boolean") updates.is_hidden = body.is_hidden;
-  if (typeof body.is_featured === "boolean") updates.is_featured = body.is_featured;
-  if (typeof body.state === "string") updates.state = body.state;
-  if (typeof body.incident_type === "string" && body.incident_type) {
-    updates.incident_type = body.incident_type as IncidentType;
-  }
-  if (body.language === "en" || body.language === "es") updates.language = body.language;
-  if (typeof body.url === "string") {
-    const normalized = normalizeUrl(body.url);
-    if (normalized) updates.url = normalized;
-  }
-  if (typeof body.title_en === "string") updates.title_en = body.title_en.trim() || null;
-  if (typeof body.summary_en === "string") updates.summary_en = body.summary_en.trim() || null;
-  if (body.published_at !== undefined && body.published_at !== null) {
-    const parsed = parsePublishedAt(body.published_at);
-    if (!parsed) {
-      return NextResponse.json({ error: "published_at is not a valid date (use YYYY-MM-DD or ISO 8601)" }, { status: 400 });
-    }
-    updates.published_at = parsed;
-  }
+  const { updates: built, error: buildErr } = buildArticleUpdates(body);
+  if (buildErr || !built) return NextResponse.json({ error: buildErr ?? "no fields" }, { status: 400 });
+  const updates = built;
 
   const supabase = createAdminClient();
 
-  // If the (possibly updated) article is Spanish and no manual English title
-  // was supplied, keep the translation fresh. Best-effort, never blocking.
-  if (!("title_en" in updates)) {
-    const { data: row } = await supabase.from("articles").select("language,title,summary").eq("id", id).single();
-    const lang = (updates.language as Lang | undefined) ?? (row?.language as Lang | undefined) ?? "es";
-    if (lang === "es") {
-      const t = await translateToEnglish(
-        (updates.title as string | undefined) ?? String(row?.title ?? ""),
-        String(row?.summary ?? "") || null
-      );
-      updates.title_en = t.title_en;
-      if (!("summary_en" in updates)) updates.summary_en = t.summary_en;
+  // Keep ES→EN translation fresh ONLY when content/language changed and no
+  // manual title_en was supplied. Feature/hide/date toggles never touch the
+  // translation columns. Translation failures never block the update.
+  if (shouldRetranslate(updates, body) && !("title_en" in updates)) {
+    try {
+      const { data: row } = await supabase
+        .from("articles")
+        .select("language,title,summary")
+        .eq("id", id)
+        .single();
+      const lang = (updates.language as Lang | undefined) ?? (row?.language as Lang | undefined) ?? "es";
+      if (lang === "es") {
+        const t = await translateToEnglish(
+          (updates.title as string | undefined) ?? String(row?.title ?? ""),
+          (updates.summary as string | undefined) ?? (row?.summary ? String(row.summary) : null)
+        );
+        if (t.title_en) updates.title_en = t.title_en;
+        if (t.summary_en && !("summary_en" in updates)) updates.summary_en = t.summary_en;
+      }
+    } catch {
+      // best-effort: translation must never break a feature/hide/edit
     }
   }
 
@@ -148,12 +138,28 @@ export async function PATCH(request: NextRequest) {
       .neq("id", id);
   }
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("articles")
     .update(updates)
     .eq("id", id)
     .select()
     .single();
+
+  // If the translation columns are not migrated yet, retry without them so a
+  // feature/hide/edit still succeeds.
+  if (error && (error.code === "42703" || /title_en|summary_en/.test(error.message ?? ""))) {
+    const retryUpdates = { ...updates };
+    delete retryUpdates.title_en;
+    delete retryUpdates.summary_en;
+    const retry = await supabase
+      .from("articles")
+      .update(retryUpdates)
+      .eq("id", id)
+      .select()
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   revalidatePath("/");
