@@ -5,7 +5,7 @@ import { normalizeUrl } from "@/lib/scraper/normalize";
 
 import { parsePublishedAt } from "@/lib/publishedAt";
 
-import { translateToEnglish } from "@/lib/translate";
+import { translateText } from "@/lib/translate";
 
 import { buildArticleUpdates, shouldRetranslate } from "@/lib/articleUpdates";
 
@@ -49,15 +49,35 @@ export async function POST(request: NextRequest) {
     publishedAt = parsed;
   }
 
-  // English translation for Spanish custom links (manual title_en wins);
-  // nulls on missing API key / API error — never blocks saving the link.
+  // Bidirectional translation for custom links (manual override wins):
+  // ES links → title_en/summary_en, EN links → title_es/summary_es.
+  // Nulls on missing API key / API error — never blocks saving the link.
   const summaryText = body.summary ? String(body.summary) : null;
-  let titleEn = typeof body.title_en === "string" && body.title_en.trim() ? body.title_en.trim() : null;
-  let summaryEn = typeof body.summary_en === "string" && body.summary_en.trim() ? body.summary_en.trim() : null;
-  if (language === "es" && !titleEn) {
-    const t = await translateToEnglish(title, summaryText);
-    titleEn = t.title_en;
-    summaryEn = summaryEn ?? t.summary_en;
+  const manualEn = typeof body.title_en === "string" && body.title_en.trim() ? body.title_en.trim() : null;
+  const manualEnSummary = typeof body.summary_en === "string" && body.summary_en.trim() ? body.summary_en.trim() : null;
+  const manualEs = typeof body.title_es === "string" && body.title_es.trim() ? body.title_es.trim() : null;
+  const manualEsSummary = typeof body.summary_es === "string" && body.summary_es.trim() ? body.summary_es.trim() : null;
+  const target = language === "es" ? "en" : "es";
+  const manualTitle = target === "en" ? manualEn : manualEs;
+  let titleEn: string | null = null;
+  let summaryEn: string | null = null;
+  let titleEs: string | null = null;
+  let summaryEs: string | null = null;
+  if (!manualTitle) {
+    const t = await translateText(title, summaryText, target);
+    if (target === "en") {
+      titleEn = t.title;
+      summaryEn = manualEnSummary ?? t.summary;
+    } else {
+      titleEs = t.title;
+      summaryEs = manualEsSummary ?? t.summary;
+    }
+  } else if (target === "en") {
+    titleEn = manualEn;
+    summaryEn = manualEnSummary;
+  } else {
+    titleEs = manualEs;
+    summaryEs = manualEsSummary;
   }
 
   const supabase = createAdminClient();
@@ -67,6 +87,8 @@ export async function POST(request: NextRequest) {
       title,
       ...(titleEn ? { title_en: titleEn } : {}),
       ...(summaryEn ? { summary_en: summaryEn } : {}),
+      ...(titleEs ? { title_es: titleEs } : {}),
+      ...(summaryEs ? { summary_es: summaryEs } : {}),
       url,
       source_name: String(body.source_name ?? "Manual").trim() || "Manual",
       source_type: sourceType,
@@ -108,7 +130,9 @@ export async function PATCH(request: NextRequest) {
   // Keep ES→EN translation fresh ONLY when content/language changed and no
   // manual title_en was supplied. Feature/hide/date toggles never touch the
   // translation columns. Translation failures never block the update.
-  if (shouldRetranslate(updates, body) && !("title_en" in updates)) {
+  const manualEnGiven = "title_en" in updates;
+  const manualEsGiven = "title_es" in updates;
+  if (shouldRetranslate(updates, body) && !manualEnGiven && !manualEsGiven) {
     try {
       const { data: row } = await supabase
         .from("articles")
@@ -116,13 +140,18 @@ export async function PATCH(request: NextRequest) {
         .eq("id", id)
         .single();
       const lang = (updates.language as Lang | undefined) ?? (row?.language as Lang | undefined) ?? "es";
-      if (lang === "es") {
-        const t = await translateToEnglish(
-          (updates.title as string | undefined) ?? String(row?.title ?? ""),
-          (updates.summary as string | undefined) ?? (row?.summary ? String(row.summary) : null)
-        );
-        if (t.title_en) updates.title_en = t.title_en;
-        if (t.summary_en && !("summary_en" in updates)) updates.summary_en = t.summary_en;
+      const target = lang === "es" ? "en" : "es";
+      const t = await translateText(
+        (updates.title as string | undefined) ?? String(row?.title ?? ""),
+        (updates.summary as string | undefined) ?? (row?.summary ? String(row.summary) : null),
+        target
+      );
+      if (target === "en") {
+        if (t.title) updates.title_en = t.title;
+        if (t.summary && !("summary_en" in updates)) updates.summary_en = t.summary;
+      } else {
+        if (t.title) updates.title_es = t.title;
+        if (t.summary && !("summary_es" in updates)) updates.summary_es = t.summary;
       }
     } catch {
       // best-effort: translation must never break a feature/hide/edit
@@ -147,10 +176,12 @@ export async function PATCH(request: NextRequest) {
 
   // If the translation columns are not migrated yet, retry without them so a
   // feature/hide/edit still succeeds.
-  if (error && (error.code === "42703" || /title_en|summary_en/.test(error.message ?? ""))) {
+  if (error && (error.code === "42703" || /title_en|summary_en|title_es|summary_es/.test(error.message ?? ""))) {
     const retryUpdates = { ...updates };
     delete retryUpdates.title_en;
     delete retryUpdates.summary_en;
+    delete retryUpdates.title_es;
+    delete retryUpdates.summary_es;
     const retry = await supabase
       .from("articles")
       .update(retryUpdates)

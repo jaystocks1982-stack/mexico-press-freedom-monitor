@@ -321,7 +321,8 @@ function ArticlesPanel({
       if (res.ok) {
         setTranslateMsg(
           dict.translateResult
-            .replace("{t}", String(data.translated))
+            .replace("{t}", String(data.translatedEn ?? data.translated ?? 0))
+            .replace("{u}", String(data.translatedEs ?? 0))
             .replace("{s}", String(data.scanned))
             .replace("{r}", String(data.remaining))
         );
@@ -527,6 +528,8 @@ function EditArticleModal({
     published_date: toMexicoCityDateInput(article.published_at),
     title_en: article.title_en ?? "",
     summary_en: article.summary_en ?? "",
+    title_es: article.title_es ?? "",
+    summary_es: article.summary_es ?? "",
   });
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
@@ -563,6 +566,12 @@ function EditArticleModal({
         </Field>
         <Field label={dict.fieldSummaryEn}>
           <textarea className="input" rows={2} value={form.summary_en} onChange={(e) => set({ summary_en: e.target.value })} />
+        </Field>
+        <Field label={dict.fieldTitleEs}>
+          <input className="input" value={form.title_es} onChange={(e) => set({ title_es: e.target.value })} />
+        </Field>
+        <Field label={dict.fieldSummaryEs}>
+          <textarea className="input" rows={2} value={form.summary_es} onChange={(e) => set({ summary_es: e.target.value })} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label={dict.fieldLanguage}>

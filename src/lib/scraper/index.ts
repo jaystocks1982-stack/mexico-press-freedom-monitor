@@ -14,7 +14,7 @@ import {
 } from "./normalize";
 import { assessRelevance } from "./relevance";
 
-import { translateToEnglish } from "../translate";
+import { translateText } from "../translate";
 import { detectIncidentType, detectState } from "./tags";
 
 // Tuned for Vercel Hobby's 60s hard limit: 5s per-feed abort, batches of 12,
@@ -43,6 +43,8 @@ interface Candidate {
   incident_type: import("../types").IncidentType;
   title_en?: string | null;
   summary_en?: string | null;
+  title_es?: string | null;
+  summary_es?: string | null;
 }
 
 /**
@@ -443,14 +445,21 @@ export async function runScrape(
   // Scrape-time translation: Spanish items get an English headline/summary
   // (best-effort — a missing key or API error just leaves nulls and never
   // fails the scrape). Skipped when the soft time budget is nearly spent.
-  const esItems = finalList.filter((c) => c.language === "es");
-  if (esItems.length > 0 && Date.now() - t0 < TIME_BUDGET_MS - 10000) {
-    await mapPool(esItems, 4, async (c) => {
-      const t = await translateToEnglish(c.title, c.summary);
+  const translatable = finalList.filter((c) => c.language === "es" || c.language === "en");
+  if (translatable.length > 0 && Date.now() - t0 < TIME_BUDGET_MS - 10000) {
+    await mapPool(translatable, 4, async (c) => {
+      // Bidirectional: ES → title_en/summary_en, EN → title_es/summary_es.
+      const target = c.language === "es" ? "en" : "es";
+      const t = await translateText(c.title, c.summary, target);
       // Only set keys when we actually have a translation, so the upsert
       // never references unmigrated columns with nulls.
-      if (t.title_en) c.title_en = t.title_en;
-      if (t.summary_en) c.summary_en = t.summary_en;
+      if (target === "en") {
+        if (t.title) c.title_en = t.title;
+        if (t.summary) c.summary_en = t.summary;
+      } else {
+        if (t.title) c.title_es = t.title;
+        if (t.summary) c.summary_es = t.summary;
+      }
     });
   }
 

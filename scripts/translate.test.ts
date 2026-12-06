@@ -2,7 +2,7 @@
  * Translation fallback + EN/ES display tests — run with `npm test`.
  */
 
-import { extractJsonObject, translateToEnglish } from "../src/lib/translate";
+import { extractJsonObject, translateText, translateToEnglish, translateToSpanish } from "../src/lib/translate";
 import { resolveDisplayText } from "../src/lib/display";
 
 let pass = 0;
@@ -78,6 +78,42 @@ async function main() {
 
     const blank = { ...esArticle, title_en: "   " };
     check("blank title_en treated as missing", !resolveDisplayText(blank, "en").translated);
+
+    // ES mode + EN article with title_es → Spanish headline + Traducido badge
+    const enArticleEs = {
+      title: "Mexican journalist attacked in CDMX",
+      summary: "Police used tear gas.",
+      language: "en" as const,
+      title_en: null,
+      summary_en: null,
+      title_es: "Periodista mexicano agredido en la CDMX",
+      summary_es: "La policía usó gas lacrimógeno.",
+    };
+    const esView2 = resolveDisplayText(enArticleEs, "es");
+    check("ES mode + EN article + title_es → Spanish headline shown",
+      esView2.title === "Periodista mexicano agredido en la CDMX" && esView2.translated === true);
+    check("ES mode uses summary_es in the drawer", esView2.summary === "La policía usó gas lacrimógeno.");
+    check("original English headline preserved under ES title", esView2.originalTitle === enArticleEs.title);
+    const enView2 = resolveDisplayText(enArticleEs, "en");
+    check("EN mode + EN article → original English untouched",
+      enView2.title === enArticleEs.title && !enView2.translated && enView2.originalTitle === null);
+    const noEs = { ...enArticleEs, title_es: null, summary_es: null };
+    check("ES mode without translation → original (no badge)",
+      !resolveDisplayText(noEs, "es").translated && resolveDisplayText(noEs, "es").title === noEs.title);
+  }
+
+  // EN→ES direction uses the same fallback/error contract
+  {
+    const savedM = process.env.MISTRAL_API_KEY;
+    const savedO = process.env.OPENAI_API_KEY;
+    delete process.env.MISTRAL_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    const t = await translateToSpanish("Journalist killed in Mexico City", "Police are investigating.");
+    check("EN→ES no API key → nulls + error", t.title_es === null && t.summary_es === null && typeof t.error === "string");
+    const g = await translateText("Journalist killed", null, "es");
+    check("translateText target=es shape", "title_es" in t || ("title" in g && g.title === null));
+    if (savedM) process.env.MISTRAL_API_KEY = savedM;
+    if (savedO) process.env.OPENAI_API_KEY = savedO;
   }
 
   // fake key → the HTTP call fails, but the error must be reported

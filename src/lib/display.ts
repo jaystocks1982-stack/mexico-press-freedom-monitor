@@ -18,9 +18,10 @@ export interface DisplayText {
 }
 
 export function resolveDisplayText(
-  article: Pick<Article, "title" | "summary" | "language" | "title_en" | "summary_en">,
+  article: Pick<Article, "title" | "summary" | "language" | "title_en" | "summary_en" | "title_es" | "summary_es">,
   uiLang: Lang
 ): DisplayText {
+  // EN mode: Spanish articles show their English translation when present.
   if (uiLang === "en" && article.language === "es" && article.title_en?.trim()) {
     return {
       title: article.title_en.trim(),
@@ -29,6 +30,16 @@ export function resolveDisplayText(
       originalTitle: article.title,
     };
   }
+  // ES mode: English articles show their Spanish translation when present.
+  if (uiLang === "es" && article.language === "en" && article.title_es?.trim()) {
+    return {
+      title: article.title_es.trim(),
+      summary: article.summary_es?.trim() || article.summary,
+      translated: true,
+      originalTitle: article.title,
+    };
+  }
+  // Same-language (or missing translation): original text untouched.
   return {
     title: article.title,
     summary: article.summary,

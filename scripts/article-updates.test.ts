@@ -49,6 +49,10 @@ function check(name: string, cond: boolean) {
   check("manual title_en is stored (trimmed)", manual.title_en === "Manual EN");
   const clear = buildArticleUpdates({ id: "x", title_en: "   " }).updates ?? {};
   check("blank title_en clears to null", clear.title_en === null);
+  const esManual = buildArticleUpdates({ id: "x", title: "New", title_es: "Título ES" }).updates ?? {};
+  check("manual title_es stored (trimmed)", esManual.title_es === "Título ES");
+  check("manual title_es supplied → no retranslate",
+    !shouldRetranslate(esManual, { id: "x", title: "New", title_es: "Título ES" }));
   const dateOnly = buildArticleUpdates({ id: "x", published_at: "2026-03-01" }).updates ?? {};
   check("date-only change → no retranslate", !shouldRetranslate(dateOnly, { id: "x", published_at: "2026-03-01" }));
 }

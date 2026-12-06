@@ -6,17 +6,18 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 import { isAdminSession } from "@/lib/supabase/server";
 
-import { translateToEnglish } from "@/lib/translate";
+import { translateText } from "@/lib/translate";
 
 /**
  * POST /api/admin/backfill-translations
  *
- * One-click backfill: finds published Spanish articles whose title_en is
- * still NULL, translates title+summary in small batches (best-effort — a
- * missing API key or per-item failure just leaves that row NULL), and
- * updates Supabase. Bounded by a soft time budget so it always returns 200
- * with a JSON summary; run repeatedly to drain the backlog.
- * Admin session required.
+ * One-click bidirectional backfill: finds published articles missing their
+ * cross-language translation — ES rows with title_en IS NULL and EN rows
+ * with title_es IS NULL — translates title+summary in small batches
+ * (best-effort; a missing API key or per-item failure leaves the row NULL
+ * and is reported via apiError), and updates Supabase. Bounded by a soft
+ * time budget so it always returns 200 with a JSON summary; run repeatedly
+ * to drain the backlog. Admin session required.
  */
 
 export const dynamic = "force-dynamic";
@@ -37,20 +38,20 @@ export async function POST(_request: NextRequest) {
   const { data: rows, error } = await supabase
     .from("articles")
     .select("id,title,summary,language")
-    .eq("language", "es")
-    .is("title_en", null)
     .eq("is_hidden", false)
+    .or("and(language.eq.es,title_en.is.null),and(language.eq.en,title_es.is.null)")
     .order("published_at", { ascending: false })
     .limit(BATCH_LIMIT);
   if (error) {
     return NextResponse.json(
-      { error: `query failed (have you run the ALTER TABLE for title_en/summary_en?): ${error.message}` },
+      { error: `query failed (have you run the ALTER TABLE for title_en/summary_en/title_es/summary_es?): ${error.message}` },
       { status: 500 }
     );
   }
 
   const targets = rows ?? [];
-  let translated = 0;
+  let translatedEn = 0; // ES → EN
+  let translatedEs = 0; // EN → ES
   let failed = 0;
   let apiError: string | null = null;
   let i = 0;
@@ -60,15 +61,21 @@ export async function POST(_request: NextRequest) {
       const idx = i++;
       const row = targets[idx];
       try {
-        const t = await translateToEnglish(row.title, row.summary ?? null);
+        const target = row.language === "es" ? "en" : "es";
+        const t = await translateText(row.title, row.summary ?? null, target);
         if (t.error && !apiError) apiError = t.error;
-        if (t.title_en) {
+        if (t.title) {
+          const patch =
+            target === "en"
+              ? { title_en: t.title, summary_en: t.summary }
+              : { title_es: t.title, summary_es: t.summary };
           const { error: upErr } = await supabase
             .from("articles")
-            .update({ title_en: t.title_en, summary_en: t.summary_en })
+            .update(patch)
             .eq("id", row.id);
           if (upErr) failed++;
-          else translated++;
+          else if (target === "en") translatedEn++;
+          else translatedEs++;
         } else {
           failed++; // no key configured or API error — row stays NULL
         }
@@ -79,13 +86,11 @@ export async function POST(_request: NextRequest) {
   });
   await Promise.all(workers);
 
-  // How many remain untranslated after this run?
   const { count: remaining } = await supabase
     .from("articles")
     .select("id", { count: "exact", head: true })
-    .eq("language", "es")
-    .is("title_en", null)
-    .eq("is_hidden", false);
+    .eq("is_hidden", false)
+    .or("and(language.eq.es,title_en.is.null),and(language.eq.en,title_es.is.null)");
 
   revalidatePath("/");
   revalidatePath("/analytics");
@@ -93,14 +98,16 @@ export async function POST(_request: NextRequest) {
   return NextResponse.json({
     ok: true,
     scanned: targets.length,
-    translated,
+    translatedEn, // ES→EN count
+    translatedEs, // EN→ES count
+    translated: translatedEn + translatedEs,
     failed,
     remaining: remaining ?? 0,
     partial: Date.now() - t0 > TIME_BUDGET_MS,
     apiError,
     hint:
       apiError ??
-      (translated + failed > 0 && translated === 0
+      (translatedEn + translatedEs + failed > 0 && translatedEn + translatedEs === 0
         ? "No MISTRAL_API_KEY/OPENAI_API_KEY configured on the server — add it in Vercel env vars and .env.local"
         : undefined),
   });

@@ -34,6 +34,8 @@ export function buildArticleUpdates(body: Record<string, unknown>): {
   }
   if (typeof body.title_en === "string") updates.title_en = body.title_en.trim() || null;
   if (typeof body.summary_en === "string") updates.summary_en = body.summary_en.trim() || null;
+  if (typeof body.title_es === "string") updates.title_es = body.title_es.trim() || null;
+  if (typeof body.summary_es === "string") updates.summary_es = body.summary_es.trim() || null;
   if (body.published_at !== undefined && body.published_at !== null) {
     const parsed = parsePublishedAt(body.published_at);
     if (!parsed) {
@@ -53,6 +55,6 @@ export function shouldRetranslate(
   updates: Record<string, unknown>,
   body: Record<string, unknown>
 ): boolean {
-  if (typeof body.title_en === "string") return false; // manual override wins
+  if (typeof body.title_en === "string" || typeof body.title_es === "string") return false; // manual override wins
   return "title" in updates || "summary" in updates || "language" in updates;
 }
