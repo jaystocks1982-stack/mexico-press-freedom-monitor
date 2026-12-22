@@ -7,7 +7,7 @@ import { parsePublishedAt } from "@/lib/publishedAt";
 
 import { translateText } from "@/lib/translate";
 
-import { buildArticleUpdates, shouldRetranslate } from "@/lib/articleUpdates";
+import { buildArticleUpdates, deleteArticleId, shouldRetranslate } from "@/lib/articleUpdates";
 
 import { revalidatePath } from "next/cache";
 import { detectIncidentType, detectState } from "@/lib/scraper/tags";
@@ -196,4 +196,34 @@ export async function PATCH(request: NextRequest) {
   revalidatePath("/");
   revalidatePath("/analytics");
   return NextResponse.json({ ok: true, article: data });
+}
+
+/** DELETE: permanently remove an article by id. Admin session required.
+ *  Returns { ok: true, id } or 404 when the row does not exist. */
+export async function DELETE(request: NextRequest) {
+  if (!(await isAdminSession())) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  let body: unknown = null;
+  try {
+    body = await request.json();
+  } catch {
+    body = null;
+  }
+  const id = deleteArticleId(request.nextUrl.searchParams.get("id"), body);
+  if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
+
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("articles")
+    .delete()
+    .eq("id", id)
+    .select("id");
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!data || data.length === 0) {
+    return NextResponse.json({ error: "article not found" }, { status: 404 });
+  }
+  revalidatePath("/");
+  revalidatePath("/analytics");
+  return NextResponse.json({ ok: true, id });
 }

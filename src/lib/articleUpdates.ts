@@ -58,3 +58,17 @@ export function shouldRetranslate(
   if (typeof body.title_en === "string" || typeof body.title_es === "string") return false; // manual override wins
   return "title" in updates || "summary" in updates || "language" in updates;
 }
+
+/**
+ * Resolve the article id for DELETE /api/admin/articles — from the query
+ * string (?id=…) or a JSON body ({ id }). Returns null when missing/invalid.
+ * Pure (unit-tested).
+ */
+export function deleteArticleId(searchId: string | null, body: unknown): string | null {
+  if (searchId && searchId.trim()) return searchId.trim();
+  if (body && typeof body === "object") {
+    const id = (body as Record<string, unknown>).id;
+    if (typeof id === "string" && id.trim()) return id.trim();
+  }
+  return null;
+}

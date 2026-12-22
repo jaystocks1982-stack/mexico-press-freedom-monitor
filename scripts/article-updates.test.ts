@@ -4,7 +4,7 @@
  * and the ES→EN retranslation trigger rules.
  */
 
-import { buildArticleUpdates, shouldRetranslate } from "../src/lib/articleUpdates";
+import { buildArticleUpdates, deleteArticleId, shouldRetranslate } from "../src/lib/articleUpdates";
 
 let pass = 0;
 let fail = 0;
@@ -56,6 +56,14 @@ function check(name: string, cond: boolean) {
   const dateOnly = buildArticleUpdates({ id: "x", published_at: "2026-03-01" }).updates ?? {};
   check("date-only change → no retranslate", !shouldRetranslate(dateOnly, { id: "x", published_at: "2026-03-01" }));
 }
+
+// ── DELETE id resolution (query string or JSON body) ───────────────────────
+check("id from query string", deleteArticleId("abc", null) === "abc");
+check("id from JSON body", deleteArticleId(null, { id: "xyz" }) === "xyz");
+check("query string wins over body", deleteArticleId("q1", { id: "b1" }) === "q1");
+check("missing id → null (400)", deleteArticleId(null, {}) === null);
+check("blank id → null", deleteArticleId("   ", null) === null);
+check("non-object body → null", deleteArticleId(null, "nope") === null);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

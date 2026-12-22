@@ -339,6 +339,28 @@ function ArticlesPanel({
   };
 
   const [patchError, setPatchError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleteMsg, setDeleteMsg] = useState<string | null>(null);
+
+  const removeArticle = async (a: Article) => {
+    setPatchError(null);
+    setDeleteMsg(null);
+    const res = await fetch(`/api/admin/articles?id=${a.id}`, { method: "DELETE" });
+    if (res.ok) {
+      onChanged(articles.filter((x) => x.id !== a.id));
+      setConfirmDeleteId(null);
+      setDeleteMsg(dict.articleDeleted);
+      setTimeout(() => setDeleteMsg((cur) => (cur === dict.articleDeleted ? null : cur)), 4000);
+    } else {
+      let msg = `${res.status} ${res.statusText}`;
+      try {
+        const data = await res.json();
+        if (data.error) msg = String(data.error);
+      } catch { /* keep status */ }
+      setPatchError(msg);
+      setConfirmDeleteId(null);
+    }
+  };
 
   const patch = async (id: string, patchBody: Record<string, unknown>) => {
     setPatchError(null);
@@ -424,6 +446,16 @@ function ArticlesPanel({
           {patchError}
         </p>
       )}
+      {deleteMsg && (
+        <p role="status" className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+          {deleteMsg}
+        </p>
+      )}
+      {confirmDeleteId && (
+        <p role="status" className="text-xs text-amber-600 dark:text-amber-400">
+          {dict.confirmDeleteArticle}
+        </p>
+      )}
 
       {visible.length === 0 ? (
         <p className="py-8 text-center text-sm text-neutral-500">{dict.noArticles}</p>
@@ -449,7 +481,11 @@ function ArticlesPanel({
                 {a.title}
               </a>
               <div className="mt-2 flex flex-wrap gap-2">
-                <ActionBtn onClick={() => patch(a.id, { is_hidden: !a.is_hidden })} icon={a.is_hidden ? <Eye size={13} /> : <EyeOff size={13} />}>
+                <ActionBtn
+                  onClick={() => patch(a.id, { is_hidden: !a.is_hidden })}
+                  icon={a.is_hidden ? <Eye size={13} /> : <EyeOff size={13} />}
+                  title={dict.confirmDeleteArticle}
+                >
                   {a.is_hidden ? dict.unhide : dict.hide}
                 </ActionBtn>
                 <ActionBtn onClick={() => patch(a.id, { is_featured: !a.is_featured })} icon={a.is_featured ? <PinOff size={13} /> : <Pin size={13} />}>
@@ -462,6 +498,18 @@ function ArticlesPanel({
                   {copiedId === a.id ? dict.copied : dict.copyForX}
                 </ActionBtn>
                 <ActionBtn onClick={() => setEditing(a)}>{dict.edit}</ActionBtn>
+                {confirmDeleteId === a.id ? (
+                  <>
+                    <ActionBtn onClick={() => removeArticle(a)}>
+                      <span className="text-red-600 dark:text-red-400">{dict.deleteArticle} ✓</span>
+                    </ActionBtn>
+                    <ActionBtn onClick={() => setConfirmDeleteId(null)}>{dict.cancel}</ActionBtn>
+                  </>
+                ) : (
+                  <ActionBtn onClick={() => { setConfirmDeleteId(a.id); setPatchError(null); }}>
+                    <span className="text-red-500 hover:text-red-700 dark:text-red-400">{dict.deleteArticle}</span>
+                  </ActionBtn>
+                )}
               </div>
             </li>
           ))}
@@ -495,13 +543,15 @@ function ActionBtn({
   children,
   onClick,
   icon,
+  title,
 }: {
   children: React.ReactNode;
   onClick: () => void;
   icon?: React.ReactNode;
+  title?: string;
 }) {
   return (
-    <button type="button" onClick={onClick} className="btn !px-2 !py-1 !text-xs">
+    <button type="button" onClick={onClick} title={title} className="btn !px-2 !py-1 !text-xs">
       {icon} {children}
     </button>
   );
