@@ -84,11 +84,14 @@ export function Header() {
   const navLinkClass = (href: string) =>
     cn("nav-link whitespace-nowrap shrink-0", pathname === href && "nav-link-active");
 
-  const langToggle = (tall: boolean) => (
+  const langToggle = (fixedH?: "h-8" | "h-9") => (
     <div
       role="group"
       aria-label="Language"
-      className={`flex items-center rounded-md border border-neutral-300 dark:border-neutral-700 ${tall ? "h-9" : ""}`}
+      className={cn(
+        "flex items-center rounded-md border border-neutral-300 dark:border-neutral-700",
+        fixedH
+      )}
     >
       {(["en", "es"] as Lang[]).map((l) => (
         <button
@@ -96,11 +99,13 @@ export function Header() {
           type="button"
           onClick={() => setLang(l)}
           aria-label={l === "en" ? "English" : "Español"}
-          className={`${tall ? "h-full px-3" : "min-h-[36px] px-2 py-1"} text-xs font-semibold uppercase tracking-wide transition-colors first:rounded-l-md last:rounded-r-md ${
+          className={cn(
+            fixedH ? "h-full px-2.5" : "min-h-[36px] px-2 py-1",
+            "text-xs font-semibold uppercase tracking-wide transition-colors first:rounded-l-md last:rounded-r-md",
             lang === l
               ? "bg-ink text-paper dark:bg-neutral-200 dark:text-charcoal"
               : "text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
-          }`}
+          )}
         >
           {l === "en" ? "EN" : "ES"}
         </button>
@@ -113,7 +118,7 @@ export function Header() {
       type="button"
       onClick={() => setModalOpen(true)}
       className={cn(
-        "inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-accent-deep",
+        "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-accent-deep",
         className
       )}
     >
@@ -186,56 +191,64 @@ export function Header() {
     </button>
   );
 
+  const menuButton = (cls: string, iconSize: number) => (
+    <button
+      type="button"
+      onClick={() => setMenuOpen((v) => !v)}
+      aria-expanded={menuOpen}
+      aria-label={menuOpen ? "Close menu" : "Open menu"}
+      className={cls}
+    >
+      {menuOpen ? <X size={iconSize} /> : <Menu size={iconSize} />}
+    </button>
+  );
+
   return (
     <header className="w-full max-w-full overflow-x-hidden bg-paper dark:bg-charcoal">
-      {/* ── Tier 1: masthead ─────────────────────────────────────────── */}
-      <div className="mx-auto flex w-full max-w-editorial flex-wrap items-end gap-x-6 gap-y-3 px-4 pb-4 pt-5 sm:px-6 md:pt-7">
-        {/* Left: dominant wordmark + signature red rule */}
+      {/* ── Tier 1 (desktop md+): compact masthead row ───────────────── */}
+      <div className="mx-auto hidden w-full max-w-editorial items-center justify-between gap-4 px-4 py-3 sm:px-6 md:flex">
         <Link href="/" className="min-w-0" onClick={() => setMenuOpen(false)}>
-          <h1 className="font-serif text-3xl font-bold leading-[1.02] tracking-tight md:text-5xl lg:text-[3.25rem]">
+          <h1 className="font-serif text-3xl font-bold leading-none tracking-tight md:text-4xl lg:text-5xl">
             {dict.siteTitle}
           </h1>
-          <div className="mt-2 h-[2px] w-24 bg-accent" aria-hidden />
-        </Link>
-
-        {/* Right (desktop): stacked utility row + right-aligned subtitle */}
-        <div className="ml-auto hidden flex-col items-end gap-1.5 sm:flex">
-          <div className="flex items-center gap-2">
-            {langToggle(true)}
-            <ThemeToggle />
-            {alertsButton()}
+          {/* baseline row: red stripe + subtitle side by side */}
+          <div className="mt-2 flex items-center gap-3">
+            <span className="h-[2px] w-20 shrink-0 bg-accent" aria-hidden />
+            <span className="text-xs leading-snug text-neutral-500 dark:text-neutral-400">
+              {dict.subtitle}
+            </span>
           </div>
-          <p className="flex items-center gap-2 text-right text-xs text-neutral-500 dark:text-neutral-400">
+          <p className="mt-1 flex items-center text-xs text-neutral-500 dark:text-neutral-400">
             {livePill}
-            <span aria-hidden>·</span>
-            <span>{dict.subtitle}</span>
           </p>
-        </div>
+        </Link>
+        {alertsButton()}
       </div>
 
-      {/* Mobile masthead controls + subtitle (< sm) */}
-      <div className="mx-auto flex w-full max-w-editorial flex-wrap items-center gap-2 px-4 pb-3 sm:hidden">
-        {langToggle(false)}
-        <ThemeToggle />
-        {alertsButton("!h-9 !px-3 !text-xs")}
-        <button
-          type="button"
-          onClick={() => setMenuOpen((v) => !v)}
-          aria-expanded={menuOpen}
-          aria-label={menuOpen ? "Close menu" : "Open menu"}
-          className="btn !h-9 !px-2.5"
-        >
-          {menuOpen ? <X size={18} /> : <Menu size={18} />}
-        </button>
-        <p className="w-full text-xs text-neutral-500 dark:text-neutral-400">
-          <span className="mr-2 inline-flex items-center gap-1.5">{livePill}</span>
+      {/* ── Tier 1 (mobile < md): stacked masthead ───────────────────── */}
+      <div className="mx-auto w-full max-w-editorial px-4 py-3 sm:px-6 md:hidden">
+        <div className="flex items-center justify-between gap-3">
+          <Link href="/" className="min-w-0" onClick={() => setMenuOpen(false)}>
+            <h1 className="font-serif text-3xl font-bold leading-none tracking-tight">
+              {dict.siteTitle}
+            </h1>
+          </Link>
+          {alertsButton("!h-9 !px-3 !text-xs")}
+        </div>
+        <div className="mt-2.5 flex items-center gap-2">
+          {langToggle()}
+          <ThemeToggle />
+          {menuButton("btn !h-9 !px-2.5", 18)}
+        </div>
+        <p className="mt-2 text-xs leading-snug text-neutral-500 dark:text-neutral-400">
+          <span className="mr-2 inline-flex items-center">{livePill}</span>
           {dict.subtitle}
         </p>
       </div>
 
-      {/* ── Tier 2: nav + search sub-bar ─────────────────────────────── */}
+      {/* ── Tier 2: single nav row + search/filters ──────────────────── */}
       <div className="border-y border-neutral-200 dark:border-neutral-800">
-        <div className="mx-auto flex h-11 w-full max-w-editorial items-center gap-1.5 px-4 sm:gap-2 sm:px-6">
+        <div className="mx-auto flex w-full max-w-editorial items-center gap-1.5 px-4 py-2 sm:gap-2 sm:px-6">
           <nav className="hidden items-center gap-0.5 md:flex" aria-label="Main">
             <Link href="/" className={navLinkClass("/")}>
               {dict.navFeed}
@@ -255,17 +268,10 @@ export function Header() {
             <Link href="/admin" className={navLinkClass("/admin")}>
               {dict.admin}
             </Link>
+            <span className="mx-2 h-4 w-px shrink-0 bg-neutral-300 dark:bg-neutral-700" aria-hidden />
+            {langToggle("h-8")}
+            <ThemeToggle />
           </nav>
-          {/* mobile menu button inside sub-bar too, so nav row stays reachable */}
-          <button
-            type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            aria-expanded={menuOpen}
-            aria-label={menuOpen ? "Close menu" : "Open menu"}
-            className="btn !h-8 !px-2.5 md:hidden"
-          >
-            {menuOpen ? <X size={16} /> : <Menu size={16} />}
-          </button>
           <div className="ml-auto flex items-center gap-1.5">
             {searchBox}
             {filterToggle}

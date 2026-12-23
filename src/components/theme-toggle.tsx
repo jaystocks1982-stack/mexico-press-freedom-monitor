@@ -24,7 +24,7 @@ export function ThemeToggle() {
       type="button"
       onClick={toggle}
       aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      className="btn !h-9 !px-2.5 !py-0"
+      className="btn !h-8 !px-2.5 !py-0"
       title={dark ? "Light mode" : "Dark mode"}
     >
       {mounted && dark ? <Sun size={16} strokeWidth={1.75} /> : <Moon size={16} strokeWidth={1.75} />}
