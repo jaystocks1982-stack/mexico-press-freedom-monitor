@@ -86,6 +86,56 @@ export function postArticleFromPost(
   };
 }
 
+/**
+ * Parse a PostgREST schema-cache error (42703 / PGRST204, e.g. "Could not
+ * find the 'featured' column of 'blog_posts' in the schema cache") and
+ * return the missing column name — or null for unrelated errors. Pure.
+ */
+export function missingColumnFromError(
+  error: { code?: string; message?: string } | null | undefined
+): string | null {
+  if (!error) return null;
+  if (error.code !== "42703" && error.code !== "PGRST204") return null;
+  const msg = error.message ?? "";
+  // PGRST204: "Could not find the 'featured' column of 'blog_posts' …"
+  // 42703:    'column "show_in_feed" does not exist'
+  const m =
+    /['"]([a-z0-9_]+)['"]\s+column\b/i.exec(msg) ??
+    /column\s+['"]([a-z0-9_]+)['"]/i.exec(msg);
+  return m ? m[1] : null;
+}
+
+/** Copy of `row` without the given key (returns `row` unchanged if absent). Pure. */
+export function withoutColumn<T extends Record<string, unknown>>(row: T, column: string): T {
+  if (!(column in row)) return row;
+  const out = { ...row };
+  delete out[column];
+  return out;
+}
+
+/**
+ * Run a blog_posts mutation, transparently stripping any column the live
+ * schema cache doesn't know yet (42703/PGRST204) and retrying — publishing
+ * must never fail just because an optional flag column (featured,
+ * show_in_feed, homepage_article_id) isn't migrated yet.
+ */
+type MutateResult = { data: unknown; error: { code?: string; message?: string } | null };
+
+export async function mutateBlogPosts(
+  start: (row: Record<string, unknown>) => PromiseLike<MutateResult>,
+  row: Record<string, unknown>
+): Promise<MutateResult> {
+  let payload = { ...row };
+  let result: MutateResult = await start(payload);
+  for (let i = 0; i < 5 && result.error; i++) {
+    const col = missingColumnFromError(result.error);
+    if (!col || !(col in payload)) break;
+    payload = withoutColumn(payload, col);
+    result = await start(payload);
+  }
+  return result;
+}
+
 /** Backward-compatible wrapper for commentary posts. */
 export function commentaryArticleFromPost(
   post: Pick<BlogPost, "slug" | "title_en" | "title_es" | "summary_en" | "summary_es" | "published_at"> & {
@@ -160,7 +210,10 @@ export async function syncPostToHomepage(
 
   if (inFeed && post.featured) {
     // Single hero lead: unpin every other blog post and article card.
-    await supabase.from("blog_posts").update({ featured: false }).neq("id", post.id);
+    await mutateBlogPosts(
+      (row) => supabase.from("blog_posts").update(row).neq("id", post.id),
+      { featured: false }
+    );
     await supabase.from("articles").update({ is_featured: false }).eq("is_featured", true);
   }
 
@@ -173,17 +226,17 @@ export async function syncPostToHomepage(
       .single();
     if (error) throw new Error(error.message);
     if (data?.id && data.id !== post.homepage_article_id) {
-      await supabase
-        .from("blog_posts")
-        .update({ homepage_article_id: data.id })
-        .eq("id", post.id);
+      await mutateBlogPosts(
+        (row) => supabase.from("blog_posts").update(row).eq("id", post.id),
+        { homepage_article_id: data.id }
+      );
     }
   } else if (post.homepage_article_id) {
     await supabase.from("articles").delete().eq("id", post.homepage_article_id);
-    await supabase
-      .from("blog_posts")
-      .update({ homepage_article_id: null })
-      .eq("id", post.id);
+    await mutateBlogPosts(
+      (row) => supabase.from("blog_posts").update(row).eq("id", post.id),
+      { homepage_article_id: null }
+    );
   }
 }
 

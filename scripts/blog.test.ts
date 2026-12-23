@@ -7,10 +7,13 @@ import {
   commentaryArticleFromPost,
   commentaryUrl,
   devBlogUrl,
+  missingColumnFromError,
+  mutateBlogPosts,
   postArticleFromPost,
   singleFeaturedPost,
   slugify,
   uniqueSlug,
+  withoutColumn,
 } from "../src/lib/blog";
 import { isBlockedAggregatorUrl } from "../src/lib/scraper/normalize";
 
@@ -98,5 +101,74 @@ check("slugify empty → empty string", slugify("!!!") === "");
   check("singleFeaturedPost null when none featured", singleFeaturedPost([posts[2]]) === null);
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-if (fail > 0) process.exit(1);
+// ── missingColumnFromError / withoutColumn / mutateBlogPosts ─────────────
+const asyncPart = (async () => {
+  const schemaErr = {
+    code: "PGRST204",
+    message: "Could not find the 'featured' column of 'blog_posts' in the schema cache",
+  };
+  check("missingColumnFromError parses the exact reported error",
+    missingColumnFromError(schemaErr) === "featured");
+  check("missingColumnFromError handles 42703",
+    missingColumnFromError({ code: "42703", message: `column "show_in_feed" does not exist` }) === "show_in_feed");
+  check("missingColumnFromError null for unrelated errors",
+    missingColumnFromError({ code: "23505", message: "duplicate key" }) === null &&
+    missingColumnFromError(null) === null &&
+    missingColumnFromError({ code: "PGRST204", message: "no column here" }) === null);
+
+  const row = { title_en: "T", featured: true, show_in_feed: true };
+  const stripped = withoutColumn(row, "featured");
+  check("withoutColumn drops only the named key",
+    !Object.prototype.hasOwnProperty.call(stripped, "featured") &&
+      (stripped as typeof row).title_en === "T" &&
+      (stripped as typeof row).show_in_feed === true);
+  check("withoutColumn returns same object when key absent",
+    withoutColumn(row, "nope") === row);
+  check("withoutColumn does not mutate the input", "featured" in row);
+
+  // mutateBlogPosts: first attempt fails on 'featured', retry strips it and succeeds
+  const attempts: any[] = [];
+  const res = await mutateBlogPosts(
+    async (r) => {
+      attempts.push(r);
+      if ("featured" in r) {
+        return { data: null, error: { code: "PGRST204", message: "Could not find the 'featured' column of 'blog_posts' in the schema cache" } };
+      }
+      return { data: { id: "1", ...r }, error: null };
+    },
+    { title_en: "Hello", featured: true, show_in_feed: false }
+  );
+  check("mutateBlogPosts strips missing column and retries successfully",
+    res.error === null && attempts.length === 2 && !("featured" in attempts[1]));
+  check("mutateBlogPosts keeps other columns in the retry",
+    attempts[1].title_en === "Hello" && attempts[1].show_in_feed === false);
+
+  // non-column errors are returned untouched, no infinite loop
+  const res2 = await mutateBlogPosts(
+    async () => ({ data: null, error: { code: "23505", message: "duplicate key value" } }),
+    { title_en: "X", featured: true }
+  );
+  check("mutateBlogPosts passes through non-schema errors without retry",
+    res2.error?.code === "23505");
+
+  // multiple missing columns stripped one by one
+  const attempts3: any[] = [];
+  const res3 = await mutateBlogPosts(
+    async (r) => {
+      attempts3.push(r);
+      const missing = ["featured", "homepage_article_id"].find((c) => c in r);
+      if (missing) {
+        return { data: null, error: { code: "PGRST204", message: `Could not find the '${missing}' column of 'blog_posts' in the schema cache` } };
+      }
+      return { data: { ok: true }, error: null };
+    },
+    { title_en: "Y", featured: true, homepage_article_id: "abc" }
+  );
+  check("mutateBlogPosts strips multiple missing columns across retries",
+    res3.error === null && attempts3.length === 3 && !("featured" in attempts3[2]) && !("homepage_article_id" in attempts3[2]));
+})();
+
+asyncPart.then(() => {
+  console.log(`\n${pass} passed, ${fail} failed`);
+  if (fail > 0) process.exit(1);
+});

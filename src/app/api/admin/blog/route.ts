@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isAdminSession } from "@/lib/supabase/server";
 import {
   deletePostWithHomepageSync,
+  mutateBlogPosts,
   slugify,
   syncPostToHomepage,
   uniqueSlug,
@@ -89,7 +90,7 @@ export async function POST(request: NextRequest) {
   // Defaults: commentary shows in the feed, dev blog does not (both toggleable).
   const showInFeed = typeof body.show_in_feed === "boolean" ? body.show_in_feed : body.blog_type === "commentary";
   const featured = body.featured === true && published && showInFeed;
-  const row = {
+  const row: Record<string, unknown> = {
     blog_type: body.blog_type,
     slug,
     title_en: body.title_en.trim(),
@@ -104,7 +105,13 @@ export async function POST(request: NextRequest) {
     show_in_feed: showInFeed,
     featured,
   };
-  const { data, error } = await supabase.from("blog_posts").insert(row).select().single();
+  // Strip-and-retry: if the live schema cache doesn't know an optional column
+  // yet (featured / show_in_feed / homepage_article_id → 42703/PGRST204),
+  // drop it and insert again so publishing never fails on a flag column.
+  const { data, error } = await mutateBlogPosts(
+    (r) => supabase.from("blog_posts").insert(r).select().single(),
+    row
+  );
   if (error) {
     if (error.code === "23505") {
       return NextResponse.json(
@@ -114,7 +121,13 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
-  const post = data as BlogPost;
+  // Coalesce defaults for any flag column that was stripped (not migrated).
+  const post = {
+    featured: false,
+    show_in_feed: showInFeed,
+    homepage_article_id: null,
+    ...(data as Record<string, unknown>),
+  } as BlogPost;
   await syncPostToHomepage(supabase, post);
   revalidateBlog(post);
   return NextResponse.json({ ok: true, post });
@@ -183,12 +196,10 @@ export async function PATCH(request: NextRequest) {
     }
   }
 
-  const { data, error } = await supabase
-    .from("blog_posts")
-    .update(updates)
-    .eq("id", id)
-    .select()
-    .single();
+  const { data, error } = await mutateBlogPosts(
+    (r) => supabase.from("blog_posts").update(r).eq("id", id).select().single(),
+    updates
+  );
   if (error) {
     if (error.code === "23505") {
       return NextResponse.json(
@@ -198,7 +209,12 @@ export async function PATCH(request: NextRequest) {
     }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
-  const saved = data as BlogPost;
+  const saved = {
+    featured: post.featured ?? false,
+    show_in_feed: post.show_in_feed ?? true,
+    homepage_article_id: post.homepage_article_id ?? null,
+    ...(data as Record<string, unknown>),
+  } as BlogPost;
   await syncPostToHomepage(supabase, saved);
   revalidateBlog(saved);
   return NextResponse.json({ ok: true, post: saved });
