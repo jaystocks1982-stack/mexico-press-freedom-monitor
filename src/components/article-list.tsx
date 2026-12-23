@@ -62,7 +62,7 @@ export function ArticleList({
       )}
 
       {gridItems.length > 0 && (
-        <section className="mb-6 border-b border-black/15 pb-8 dark:border-white/15">
+        <section className="mb-6 border-b border-black/15 pb-8 pt-6 dark:border-white/15 md:pt-8">
           <div className="grid grid-cols-1 gap-x-8 gap-y-8 md:grid-cols-2">
             {gridItems.map((a, i) => (
               <GridCard
