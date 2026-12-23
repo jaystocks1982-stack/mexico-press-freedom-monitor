@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronUp, ExternalLink, Pin } from "lucide-react";
+import { ChevronDown, ChevronUp, ExternalLink } from "lucide-react";
 import type { Article } from "@/lib/types";
 import { useLang } from "./providers";
 import { cn, formatDateTime, relativeTime } from "@/lib/utils";
@@ -33,136 +33,230 @@ const INCIDENT_STYLES: Record<string, string> = {
   general: "",
 };
 
-export function ArticleCard({ article, featured = false }: { article: Article; featured?: boolean }) {
+function useDisplay(article: Article) {
   const { lang, dict } = useLang();
-  const [expanded, setExpanded] = useState(false);
-  const [imgOk, setImgOk] = useState(true);
-
   const incident = article.incident_type ?? "general";
-  const incidentLabel = dict.incidents[incident];
-  const langBadge = dict.languageBadge[article.language];
-
-  // EN visitors get the English translation of Spanish articles (when
-  // available); ES visitors always see the original Spanish text.
   const display = resolveDisplayText(article, lang);
-
-  // Original posts (commentary / dev blog) get a distinct section pill.
   const blogSection = article.url.includes("/commentary/")
     ? (lang === "es" ? "Opinión" : "Commentary")
     : article.url.includes("/dev-blog/")
       ? (lang === "es" ? "Blog técnico" : "Dev Blog")
       : null;
-
-  // Only show the summary toggle when there is a real summary (not empty and
-  // not just a duplicate of the headline) — never render a dead button.
   const hasSummary =
     !!display.summary &&
     display.summary.trim().length > 0 &&
     display.summary.trim() !== display.title.trim();
+  return { lang, dict, incident, display, blogSection, hasSummary };
+}
+
+/** Compact metadata line shared by hero and story rows. */
+function MetaLine({
+  article,
+  incident,
+  display,
+  blogSection,
+  eyebrow,
+}: {
+  article: Article;
+  incident: string;
+  display: ReturnType<typeof resolveDisplayText>;
+  blogSection: string | null;
+  eyebrow?: React.ReactNode;
+}) {
+  const { lang, dict } = useLang();
+  const incidentLabel = dict.incidents[incident as keyof typeof dict.incidents] ?? incident;
+  const langBadge = dict.languageBadge[article.language];
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400">
+      {eyebrow}
+      <span className="font-semibold uppercase tracking-wide text-neutral-700 dark:text-neutral-300">
+        {article.source_name}
+      </span>
+      <span aria-hidden>·</span>
+      <time dateTime={article.published_at} title={formatDateTime(article.published_at, lang)}>
+        {relativeTime(article.published_at, lang)}
+      </time>
+      <span
+        className="chip !py-px font-bold"
+        title={article.language === "en" ? "English article" : "Artículo en español"}
+      >
+        {langBadge}
+      </span>
+      {display.translated && (
+        <span
+          className="chip border border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-300"
+          title={lang === "es" ? "Traducido del inglés al español" : "Translated from Spanish to English"}
+        >
+          {dict.translatedPill}
+        </span>
+      )}
+      {article.state && (
+        <span className="chip">{article.state === "Nacional" ? dict.stateNacional : article.state}</span>
+      )}
+      <span className={cn("chip border", INCIDENT_STYLES[incident])}>{incidentLabel}</span>
+      {blogSection && (
+        <span className="chip border border-indigo-300 bg-indigo-50 font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
+          {blogSection}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** ProPublica-style Lead Hero for the featured story. */
+export function LeadHero({ article }: { article: Article }) {
+  const { dict } = useLang();
+  const [imgOk, setImgOk] = useState(true);
+  const { incident, display, blogSection, hasSummary } = useDisplay(article);
+  const showImg = !!article.image_url && imgOk;
 
   return (
-    <article
+    <section
       className={cn(
-        "hairline border-l-[3px] py-5 pl-3 pr-1 first:pt-0 transition-colors duration-150 hover:bg-neutral-50 dark:hover:bg-neutral-900/50",
-        ACCENT_BAR[incident] ?? ACCENT_BAR.general
+        "grid grid-cols-1 gap-6 border-b border-black/15 pb-8 dark:border-white/15 lg:grid-cols-12 lg:gap-8",
+        showImg ? "" : ""
       )}
     >
-      <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
-        <span className="font-semibold uppercase tracking-wide text-neutral-700 dark:text-neutral-300">
-          {article.source_name}
-        </span>
-        <span aria-hidden>·</span>
-        <time dateTime={article.published_at} title={formatDateTime(article.published_at, lang)}>
-          {relativeTime(article.published_at, lang)}
-        </time>
-        <span
-          className="chip !py-px font-bold"
-          title={article.language === "en" ? "English article" : "Artículo en español"}
+      {/* Text column */}
+      <div className={cn("flex min-w-0 flex-col justify-center", showImg ? "lg:col-span-5" : "lg:col-span-12")}>
+        <MetaLine
+          article={article}
+          incident={incident}
+          display={display}
+          blogSection={blogSection}
+          eyebrow={
+            <span className="text-[11px] font-bold uppercase tracking-widest text-accent">{dict.featured}</span>
+          }
+        />
+        <h2
+          className={cn(
+            "mt-2.5 font-serif font-bold leading-[1.1] tracking-tight",
+            showImg ? "text-2xl md:text-3xl lg:text-[2.35rem]" : "text-3xl md:text-4xl"
+          )}
         >
-          {langBadge}
-        </span>
-        {display.translated && (
-          <span
-            className="chip border border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-300"
-            title={lang === "es" ? "Traducido del español al inglés" : "Translated from Spanish to English"}
+          <a
+            href={article.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline-offset-4 hover:underline"
           >
-            {dict.translatedPill}
-          </span>
+            {display.title}
+          </a>{" "}
+          <ExternalLink size={18} className="inline text-neutral-400" aria-hidden />
+        </h2>
+        {display.translated && display.originalTitle && (
+          <p className="mt-1.5 text-sm italic text-neutral-500 dark:text-neutral-400">
+            {display.originalTitle}
+          </p>
         )}
-        {article.state && (
-          <span className="chip">{article.state === "Nacional" ? dict.stateNacional : article.state}</span>
-        )}
-        <span className={cn("chip border", INCIDENT_STYLES[incident])}>{incidentLabel}</span>
-        {blogSection && (
-          <span className="chip border border-indigo-300 bg-indigo-50 font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
-            {blogSection}
-          </span>
-        )}
-        {article.is_featured && (
-          <span className="chip border-amber-400 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-300">
-            <Pin size={10} /> {dict.featured}
-          </span>
+        {hasSummary && (
+          <p className="mt-3 line-clamp-4 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300 md:text-base">
+            {display.summary}
+          </p>
         )}
       </div>
 
-      <div className="mt-2 flex items-start gap-4">
-        <div className="min-w-0 flex-1">
-          <h2
-            className={cn(
-              "font-serif font-semibold leading-snug",
-              featured ? "text-xl sm:text-2xl" : "text-lg sm:text-xl"
-            )}
-          >
-            <a
-              href={article.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline-offset-4 hover:underline"
-            >
-              {display.title}
-            </a>{" "}
-            <ExternalLink size={14} className="inline text-neutral-400" aria-hidden />
-          </h2>
-          {display.translated && display.originalTitle && (
-            <p className="mt-0.5 text-xs italic text-neutral-400 dark:text-neutral-500">
-              {display.originalTitle}
-            </p>
-          )}
-
-          {hasSummary && (
-            <div className="mt-1.5">
-              <p
-                className={cn(
-                  "text-sm leading-relaxed text-neutral-600 dark:text-neutral-300",
-                  !expanded && "line-clamp-2"
-                )}
-              >
-                {display.summary}
-              </p>
-              <button
-                type="button"
-                onClick={() => setExpanded((v) => !v)}
-                className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-neutral-500 hover:text-ink dark:hover:text-neutral-200"
-              >
-                {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                {dict.summary}
-              </button>
-            </div>
-          )}
-        </div>
-
-        {article.image_url && imgOk && (
+      {/* Lead photograph — collapses to the full-width hero when missing/broken */}
+      {showImg && (
+        <figure className="min-w-0 lg:col-span-7">
           <a
             href={article.url}
             target="_blank"
             rel="noopener noreferrer"
             tabIndex={-1}
             aria-hidden
-            className="block h-16 w-20 shrink-0 overflow-hidden rounded border border-black/10 dark:border-white/10 sm:h-20 sm:w-28 md:h-24 md:w-36"
+            className="block aspect-[16/9] w-full overflow-hidden rounded-sm border border-black/10 dark:border-white/10"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={article.image_url}
+              src={article.image_url!}
+              alt=""
+              loading="eager"
+              referrerPolicy="no-referrer"
+              onError={() => setImgOk(false)}
+              className="h-full w-full object-cover"
+            />
+          </a>
+          <figcaption className="mt-1.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
+            {dict.sourceLabel}: {article.source_name}
+          </figcaption>
+        </figure>
+      )}
+    </section>
+  );
+}
+
+/** Spacious editorial story row with an optional large thumbnail. */
+export function ArticleCard({ article }: { article: Article }) {
+  const { dict } = useLang();
+  const [expanded, setExpanded] = useState(false);
+  const [imgOk, setImgOk] = useState(true);
+  const { incident, display, blogSection, hasSummary } = useDisplay(article);
+  const showImg = !!article.image_url && imgOk;
+
+  const textBlock = (
+    <>
+      <MetaLine article={article} incident={incident} display={display} blogSection={blogSection} />
+      <h2 className="mt-2 font-serif text-xl font-bold leading-snug tracking-tight md:text-2xl">
+        <a
+          href={article.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline-offset-4 hover:underline"
+        >
+          {display.title}
+        </a>{" "}
+        <ExternalLink size={15} className="inline text-neutral-400" aria-hidden />
+      </h2>
+      {display.translated && display.originalTitle && (
+        <p className="mt-0.5 text-xs italic text-neutral-400 dark:text-neutral-500">
+          {display.originalTitle}
+        </p>
+      )}
+      {hasSummary && (
+        <div className="mt-1.5">
+          <p
+            className={cn(
+              "text-sm leading-relaxed text-neutral-600 dark:text-neutral-300",
+              !expanded && "line-clamp-2"
+            )}
+          >
+            {display.summary}
+          </p>
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-neutral-500 hover:text-ink dark:hover:text-neutral-200"
+          >
+            {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+            {dict.summary}
+          </button>
+        </div>
+      )}
+    </>
+  );
+
+  return (
+    <article
+      className={cn(
+        "border-b border-l-[3px] border-black/10 py-6 pl-3 pr-1 transition-colors duration-150 hover:bg-neutral-50 dark:border-white/10 dark:hover:bg-neutral-900/50",
+        ACCENT_BAR[incident] ?? ACCENT_BAR.general
+      )}
+    >
+      {showImg ? (
+        <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-12">
+          <div className="min-w-0 md:col-span-7">{textBlock}</div>
+          <a
+            href={article.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            tabIndex={-1}
+            aria-hidden
+            className="block aspect-[16/10] w-full overflow-hidden rounded-sm border border-black/10 dark:border-white/10 md:col-span-5"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={article.image_url!}
               alt=""
               loading="lazy"
               referrerPolicy="no-referrer"
@@ -170,8 +264,10 @@ export function ArticleCard({ article, featured = false }: { article: Article; f
               className="h-full w-full object-cover"
             />
           </a>
-        )}
-      </div>
+        </div>
+      ) : (
+        <div className="min-w-0">{textBlock}</div>
+      )}
     </article>
   );
 }

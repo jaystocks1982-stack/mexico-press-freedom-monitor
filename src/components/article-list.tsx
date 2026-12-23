@@ -1,12 +1,10 @@
 "use client";
 
-import { Pin } from "lucide-react";
-
 import type { Article } from "@/lib/types";
 
 import { useLang } from "./providers";
 
-import { ArticleCard } from "./article-card";
+import { ArticleCard, LeadHero } from "./article-card";
 
 import { dateGroupKey } from "@/lib/utils";
 
@@ -48,17 +46,14 @@ export function ArticleList({
   return (
     <div>
       {featured && (
-        <section className="mt-4 rounded-md border border-amber-300/80 border-l-4 border-l-amber-400 bg-amber-50/70 p-4 shadow-sm dark:border-amber-800/80 dark:border-l-amber-500 dark:bg-amber-950/30">
-          <p className="mb-1 flex items-center gap-1 text-[11px] font-bold uppercase tracking-widest text-amber-700 dark:text-amber-400">
-            <Pin size={12} /> {dict.featured}
-          </p>
-          <ArticleCard article={featured} featured />
-        </section>
+        <div className="pt-6">
+          <LeadHero article={featured} />
+        </div>
       )}
 
       {groups.map((g) => (
-        <section key={g.key} className="mt-1">
-          <h2 className="hairline py-1.5 font-serif text-[11px] font-semibold uppercase tracking-widest text-neutral-500 dark:text-neutral-400">
+        <section key={g.key} className="mt-4">
+          <h2 className="hairline py-1.5 font-serif text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500 dark:text-neutral-400">
             {g.label}
           </h2>
           <div>
