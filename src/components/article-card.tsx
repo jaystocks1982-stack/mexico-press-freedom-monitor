@@ -271,3 +271,59 @@ export function ArticleCard({ article }: { article: Article }) {
     </article>
   );
 }
+
+
+/** Tier-B 2×2 editorial grid card: vertical magazine layout, image on top. */
+export function GridCard({ article, className }: { article: Article; className?: string }) {
+  const { dict } = useLang();
+  const [imgOk, setImgOk] = useState(true);
+  const { incident, display, blogSection, hasSummary } = useDisplay(article);
+  const showImg = !!article.image_url && imgOk;
+
+  return (
+    <article className={cn("min-w-0", className)}>
+      {showImg && (
+        <a
+          href={article.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          tabIndex={-1}
+          aria-hidden
+          className="mb-3 block aspect-[16/10] w-full overflow-hidden rounded-sm border border-black/10 dark:border-white/10"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={article.image_url!}
+            alt=""
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setImgOk(false)}
+            className="h-full w-full object-cover"
+          />
+        </a>
+      )}
+      <MetaLine article={article} incident={incident} display={display} blogSection={blogSection} />
+      <h3 className="mt-2 font-serif text-xl font-bold leading-snug tracking-tight">
+        <a
+          href={article.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline-offset-4 hover:underline"
+        >
+          {display.title}
+        </a>{" "}
+        <ExternalLink size={14} className="inline text-neutral-400" aria-hidden />
+      </h3>
+      {display.translated && display.originalTitle && (
+        <p className="mt-0.5 text-xs italic text-neutral-400 dark:text-neutral-500">
+          {display.originalTitle}
+        </p>
+      )}
+      {hasSummary && (
+        <p className="mt-1.5 line-clamp-3 text-sm leading-relaxed text-neutral-600 dark:text-neutral-300">
+          {display.summary}
+        </p>
+      )}
+    </article>
+  );
+}

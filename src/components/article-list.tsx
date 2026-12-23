@@ -4,9 +4,11 @@ import type { Article } from "@/lib/types";
 
 import { useLang } from "./providers";
 
-import { ArticleCard, LeadHero } from "./article-card";
+import { ArticleCard, GridCard, LeadHero } from "./article-card";
 
-import { dateGroupKey } from "@/lib/utils";
+import { useFilters } from "./filter-context";
+
+import { cn, dateGroupKey } from "@/lib/utils";
 
 export function ArticleList({
   articles,
@@ -22,6 +24,7 @@ export function ArticleList({
   onLoadMore: () => void;
 }) {
   const { lang, dict } = useLang();
+  const { hasActiveFilters } = useFilters();
 
   if (!loading && articles.length === 0 && !featured) {
     return (
@@ -34,9 +37,16 @@ export function ArticleList({
   // The featured story is pinned at the top and must not repeat in the list.
   const list = articles.filter((a) => !a.is_featured);
 
+  // Tier B: on the unfiltered default feed, the next 4 stories form a 2×2
+  // editorial grid between the hero and the regular feed. With active
+  // filters (search/state/etc.) everything stays in the chronological list.
+  const showGrid = !hasActiveFilters && list.length > 0;
+  const gridItems = showGrid ? list.slice(0, 4) : [];
+  const feedItems = showGrid ? list.slice(4) : list;
+
   // Group by date header (Today / Yesterday / formatted date)
   const groups: Array<{ key: string; label: string; items: Article[] }> = [];
-  for (const a of list) {
+  for (const a of feedItems) {
     const key = dateGroupKey(a.published_at, lang, dict.today, dict.yesterday);
     const last = groups[groups.length - 1];
     if (last && last.key === key) last.items.push(a);
@@ -49,6 +59,23 @@ export function ArticleList({
         <div className="pt-6">
           <LeadHero article={featured} />
         </div>
+      )}
+
+      {gridItems.length > 0 && (
+        <section className="mb-6 border-b border-black/15 pb-8 dark:border-white/15">
+          <div className="grid grid-cols-1 gap-x-8 gap-y-8 md:grid-cols-2">
+            {gridItems.map((a, i) => (
+              <GridCard
+                key={a.id}
+                article={a}
+                className={cn(
+                  "border-black/10 dark:border-white/10",
+                  i % 2 === 0 && "md:border-r md:pr-8"
+                )}
+              />
+            ))}
+          </div>
+        </section>
       )}
 
       {groups.map((g) => (
