@@ -206,7 +206,7 @@ export function Header() {
   return (
     <header className="w-full max-w-full overflow-x-hidden bg-paper dark:bg-charcoal">
       {/* ── Tier 1 (desktop md+): compact masthead row ───────────────── */}
-      <div className="mx-auto hidden w-full max-w-editorial items-center justify-between gap-4 px-4 py-3 sm:px-6 md:flex">
+      <div className="mx-auto hidden w-full max-w-editorial items-center justify-between gap-4 px-4 pb-5 pt-6 sm:px-6 md:flex md:pb-6 md:pt-7">
         <Link href="/" className="min-w-0" onClick={() => setMenuOpen(false)}>
           <h1 className="font-serif text-3xl font-bold leading-none tracking-tight md:text-4xl lg:text-5xl">
             {dict.siteTitle}
@@ -223,7 +223,7 @@ export function Header() {
       </div>
 
       {/* ── Tier 1 (mobile < md): stacked masthead ───────────────────── */}
-      <div className="mx-auto w-full max-w-editorial px-4 py-3 sm:px-6 md:hidden">
+      <div className="mx-auto w-full max-w-editorial px-4 pb-4 pt-5 sm:px-6 md:hidden">
         <div className="flex items-center justify-between gap-3">
           <Link href="/" className="min-w-0" onClick={() => setMenuOpen(false)}>
             <h1 className="font-serif text-3xl font-bold leading-none tracking-tight">
