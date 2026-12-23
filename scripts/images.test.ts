@@ -10,6 +10,8 @@ import {
   sanitizeImageUrl,
 } from "../src/lib/scraper/fetch";
 
+import { BACKFILL_LIMIT, isMissingColumnError, summarizeBackfill } from "../src/lib/backfillImages";
+
 let pass = 0;
 let fail = 0;
 function check(name: string, cond: boolean) {
@@ -107,6 +109,23 @@ function main() {
     const bad = `<html><head><meta property="og:image" content="data:image/png;base64,AA"/></head></html>`;
     check("data: og:image rejected → null", ogImageFromHtml(bad, "https://example.com/a") === null);
     check("no meta → null", ogImageFromHtml("<html><head></head></html>") === null);
+  }
+
+  // ── backfill-images summary helpers ─────────────────────────────────────
+  {
+    const r = summarizeBackfill({ checked: 25, updated: 18, remaining: 142, sampleErrors: ["a", "b"] });
+    check("summarizeBackfill passes counts through",
+      r.checked === 25 && r.updated === 18 && r.remaining === 142);
+    check("summarizeBackfill caps sampleErrors at 5",
+      summarizeBackfill({ checked: 1, updated: 0, remaining: 9, sampleErrors: ["1","2","3","4","5","6","7"] }).sampleErrors.length === 5);
+    check("summarizeBackfill clamps updated <= checked",
+      summarizeBackfill({ checked: 3, updated: 99, remaining: 0 }).updated === 3);
+    check("summarizeBackfill falls back to checked-updated when remaining is -1",
+      summarizeBackfill({ checked: 10, updated: 4, remaining: -1 }).remaining === 6);
+    check("BACKFILL_LIMIT is 25 (per spec)", BACKFILL_LIMIT === 25);
+    check("isMissingColumnError true for 42703/image_url", isMissingColumnError("42703 column articles.image_url does not exist") === true);
+    check("isMissingColumnError true for PGRST204 image_url", isMissingColumnError("PGRST204 image_url") === true);
+    check("isMissingColumnError false for unrelated errors", isMissingColumnError("connection timeout") === false);
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);

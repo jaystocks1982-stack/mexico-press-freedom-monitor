@@ -332,6 +332,8 @@ function ArticlesPanel({
   const [deleteMsg, setDeleteMsg] = useState<string | null>(null);
   const [translateBusy, setTranslateBusy] = useState(false);
   const [translateMsg, setTranslateMsg] = useState<string | null>(null);
+  const [imgBusy, setImgBusy] = useState(false);
+  const [imgMsg, setImgMsg] = useState<string | null>(null);
 
   // One-click backfill: translate all ES articles whose title_en is NULL
   // and all EN articles whose title_es is NULL.
@@ -359,6 +361,33 @@ function ArticlesPanel({
       setTranslateMsg(`⚠ ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setTranslateBusy(false);
+    }
+  };
+
+  // One-click thumbnail backfill: populate image_url for existing articles
+  // scraped before image support (og:image / twitter:image per article page).
+  const backfillImages = async () => {
+    if (imgBusy) return;
+    setImgBusy(true);
+    setImgMsg(null);
+    try {
+      const res = await fetch("/api/admin/backfill-images", { method: "POST" });
+      const data = await res.json();
+      if (res.ok) {
+        setImgMsg(
+          dict.backfillImagesResult
+            .replace("{u}", String(data.updated ?? 0))
+            .replace("{c}", String(data.checked ?? 0))
+            .replace("{r}", String(data.remaining ?? 0)) +
+          (data.sampleErrors?.length ? ` — e.g. ${data.sampleErrors[0]}` : "")
+        );
+      } else {
+        setImgMsg(`⚠ ${data.error ?? res.statusText}`);
+      }
+    } catch (e) {
+      setImgMsg(`⚠ ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setImgBusy(false);
     }
   };
 
@@ -493,6 +522,15 @@ function ArticlesPanel({
         >
           {translateBusy ? dict.translateRunning : dict.translateBtn}
         </button>
+        <button
+          type="button"
+          onClick={backfillImages}
+          disabled={imgBusy}
+          className="btn disabled:opacity-60"
+          title="Fetch og:image / twitter:image for articles with no thumbnail yet"
+        >
+          {imgBusy ? dict.backfillImagesRunning : dict.backfillImagesBtn}
+        </button>
         <button type="button" onClick={() => setShowAdd(true)} className="btn ml-auto">
           <Plus size={15} /> {dict.addArticle}
         </button>
@@ -500,6 +538,11 @@ function ArticlesPanel({
       {translateMsg && (
         <p role="status" className="rounded-md border border-neutral-300 px-3 py-2 text-xs text-neutral-600 dark:border-neutral-700 dark:text-neutral-300">
           {translateMsg}
+        </p>
+      )}
+      {imgMsg && (
+        <p role="status" className="rounded-md border border-neutral-300 px-3 py-2 text-xs text-neutral-600 dark:border-neutral-700 dark:text-neutral-300">
+          {imgMsg}
         </p>
       )}
       {patchError && (
