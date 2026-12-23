@@ -13,6 +13,7 @@ import "@fontsource/newsreader/600.css";
 import "@fontsource/newsreader/700.css";
 import "./globals.css";
 import { LangProvider } from "@/components/providers";
+import { FilterProvider } from "@/components/filter-context";
 import { AboutProvider } from "@/components/about";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
@@ -68,11 +69,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="min-h-screen font-sans antialiased">
         <LangProvider>
-          <AboutProvider>
-            <Header />
-            {children}
-            <Footer />
-          </AboutProvider>
+          <FilterProvider>
+            <AboutProvider>
+              <Header />
+              {children}
+              <Footer />
+            </AboutProvider>
+          </FilterProvider>
         </LangProvider>
       </body>
     </html>

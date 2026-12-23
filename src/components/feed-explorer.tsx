@@ -8,7 +8,7 @@ import { Loader2 } from "lucide-react";
 
 import type { Article } from "@/lib/types";
 
-import { FilterBar, type Filters, type LangFilter, type RangeFilter } from "./filter-bar";
+import { useFilters, type Filters, type LangFilter, type RangeFilter } from "./filter-context";
 
 import { ArticleList } from "./article-list";
 
@@ -55,16 +55,25 @@ export function FeedExplorer() {
   // Track filter-navigation transitions so the UI can show pending feedback
   // while the URL (and the server-rendered results behind it) update.
   const [isPending, startTransition] = useTransition();
-  const [filters, setFilters] = useState<Filters>(() => filtersFromUrl(searchParams));
+  // Filter state is shared with the header (search box + collapsible tray)
+  // via FilterContext, so both stay in sync and the URL stays shareable.
+  const { filters, setFilters, setOutlets, setYears } = useFilters();
   const [articles, setArticles] = useState<Article[]>([]);
   const [featured, setFeatured] = useState<Article | null>(null);
-  const [outlets, setOutlets] = useState<string[]>([]);
-  const [years, setYears] = useState<number[]>([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [debouncedQ, setDebouncedQ] = useState(filters.q.trim());
   const firstLoad = useRef(true);
+  const adoptedUrl = useRef(false);
+
+  // Adopt any filters encoded in the URL once (?q=…&range=30d&state=…).
+  useEffect(() => {
+    if (adoptedUrl.current) return;
+    adoptedUrl.current = true;
+    setFilters(filtersFromUrl(searchParams));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // debounce the search box
   useEffect(() => {
@@ -138,8 +147,7 @@ export function FeedExplorer() {
   const refreshing = isPending || (loading && !firstLoad.current);
 
   return (
-    <div>
-      <FilterBar filters={filters} onChange={setFilters} outlets={outlets} years={years} />
+    <div className="pt-4">
       {refreshing && (
         <div
           role="status"

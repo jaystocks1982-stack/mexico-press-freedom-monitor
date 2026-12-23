@@ -58,7 +58,7 @@ export function ArticleList({
 
       {groups.map((g) => (
         <section key={g.key} className="mt-1">
-          <h2 className="hairline sticky top-[59px] z-10 bg-paper/90 py-1.5 font-serif text-[11px] font-semibold uppercase tracking-widest text-neutral-500 backdrop-blur dark:bg-charcoal/90 dark:text-neutral-400">
+          <h2 className="hairline py-1.5 font-serif text-[11px] font-semibold uppercase tracking-widest text-neutral-500 dark:text-neutral-400">
             {g.label}
           </h2>
           <div>
