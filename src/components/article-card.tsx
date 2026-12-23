@@ -158,13 +158,14 @@ export function ArticleCard({ article, featured = false }: { article: Article; f
             rel="noopener noreferrer"
             tabIndex={-1}
             aria-hidden
-            className="block h-24 w-24 shrink-0 overflow-hidden rounded border border-neutral-200 dark:border-neutral-700 sm:h-24 sm:w-32"
+            className="block h-16 w-20 shrink-0 overflow-hidden rounded border border-black/10 dark:border-white/10 sm:h-20 sm:w-28 md:h-24 md:w-36"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={article.image_url}
               alt=""
               loading="lazy"
+              referrerPolicy="no-referrer"
               onError={() => setImgOk(false)}
               className="h-full w-full object-cover"
             />

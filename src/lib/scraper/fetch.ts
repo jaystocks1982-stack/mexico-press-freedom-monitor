@@ -50,18 +50,34 @@ export async function fetchText(url: string, timeoutMs = 10000): Promise<string>
   }
 }
 
-/** Reject tracking pixels, 1x1 spacers and generic platform logos. */
-function isValidImageUrl(raw: string | undefined | null, base?: string): raw is string {
-  if (!raw) return false;
+const IMAGE_EXT = /\.(jpe?g|png|webp|gif|avif)(\?|#|$)/i;
+
+/**
+ * Validate + normalize a candidate image URL. Returns the clean https:// URL
+ * or null. Protocol-relative URLs are upgraded to https:// via the base;
+ * http:// is upgraded to https://; data: URIs, tracking pixels, 1x1 spacers
+ * and generic platform logos are rejected.
+ */
+export function sanitizeImageUrl(raw: string | undefined | null, base?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.startsWith("data:")) return null;
   try {
-    const u = new URL(raw, base);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return false;
-    const bad = /1x1|pixel|tracker|tracking|spacer|beacon|doubleclick|googlesyndication|gstatic\.com.*(logo|icon)|news\.google\.com.*(logo|icon)/i;
-    if (bad.test(u.pathname + u.host)) return false;
-    return true;
+    const u = new URL(trimmed, base);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    const bad = /1x1|pixel|tracker|tracking|spacer|beacon|doubleclick|googlesyndication|logo|icon/i;
+    if (bad.test(u.pathname)) return null;
+    const badHost = /doubleclick|googlesyndication|news\.google\.com/i;
+    if (badHost.test(u.host)) return null;
+    u.protocol = "https:";
+    return u.toString();
   } catch {
-    return false;
+    return null;
   }
+}
+
+function isValidImageUrl(raw: string | undefined | null, base?: string): raw is string {
+  return sanitizeImageUrl(raw, base) !== null;
 }
 
 function attrNum(v: string | undefined): number | null {
@@ -102,21 +118,64 @@ function extractImage(el: AnyNode, $: cheerio.CheerioAPI): string | null {
   $(el).find("enclosure").each((_, enc) => {
     const type = $(enc).attr("type") ?? "";
     const url = $(enc).attr("url");
-    if (type.startsWith("image/") && isValidImageUrl(url) && !enclosureUrl) enclosureUrl = url;
+    const isImage = type.startsWith("image/") || (url ? IMAGE_EXT.test(url) : false);
+    if (isImage && isValidImageUrl(url) && !enclosureUrl) enclosureUrl = sanitizeImageUrl(url);
   });
   if (enclosureUrl) return enclosureUrl;
 
   // first <img> inside content:encoded / description HTML
   const html = $(el).find("content\\:encoded").first().text() || $(el).find("description").first().text();
   if (html) {
-    const $img = cheerio.load(html)("img");
-    for (const img of $img.toArray()) {
-      const src = cheerio.load(html)(img).attr("src");
-      const w = attrNum(cheerio.load(html)(img).attr("width"));
-      if (isValidImageUrl(src) && !(w && w < 50)) return src;
+    const $h = cheerio.load(html);
+    for (const img of $h("img").toArray()) {
+      const src = $h(img).attr("src") ?? $h(img).attr("data-src");
+      const w = attrNum($h(img).attr("width"));
+      const clean = sanitizeImageUrl(src);
+      if (clean && !(w && w < 50)) return clean;
     }
   }
   return null;
+}
+
+/** Extract a per-link image map from raw feed XML (exported for tests). */
+export function extractImagesFromFeedXml(xml: string): Map<string, string | null> {
+  const $ = cheerio.load(xml, { xmlMode: true });
+  const imageByLink = new Map<string, string | null>();
+  $("item, entry").each((_, el) => {
+    const linkEl = $(el).find("link").first();
+    const link = (linkEl.attr("href") ?? linkEl.text() ?? "").trim();
+    if (link) imageByLink.set(link, extractImage(el, $));
+  });
+  return imageByLink;
+}
+
+/** Pull the best social image out of an article HTML page (og/twitter meta). */
+export function ogImageFromHtml(html: string, base?: string): string | null {
+  const $ = cheerio.load(html);
+  const candidates = [
+    $('meta[property="og:image"]').attr("content"),
+    $('meta[property="og:image:secure_url"]').attr("content"),
+    $('meta[name="twitter:image"]').attr("content"),
+    $('meta[name="twitter:image:src"]').attr("content"),
+  ];
+  for (const c of candidates) {
+    const clean = sanitizeImageUrl(c, base);
+    if (clean) return clean;
+  }
+  return null;
+}
+
+/**
+ * Lightweight fallback: fetch an article page (short timeout) and extract its
+ * og:image / twitter:image. Never throws — returns null on any failure.
+ */
+export async function fetchOgImage(url: string, timeoutMs = 3000): Promise<string | null> {
+  try {
+    const html = await fetchText(url, timeoutMs);
+    return ogImageFromHtml(html, url);
+  } catch {
+    return null;
+  }
 }
 
 /** Parse an RSS/Atom feed: rss-parser for items, cheerio for <source> tags and images. */
@@ -125,14 +184,7 @@ export async function parseFeed(url: string, timeoutMs = 12000): Promise<ParsedF
   const feed = await parser.parseString(xml);
 
   // index images by item link
-  const $ = cheerio.load(xml, { xmlMode: true });
-  const imageByLink = new Map<string, string | null>();
-  $("item, entry").each((_, el) => {
-    const linkEl = $(el).find("link").first();
-    const link = (linkEl.attr("href") ?? linkEl.text() ?? "").trim();
-    if (!link) return;
-    imageByLink.set(link, extractImage(el, $));
-  });
+  const imageByLink = extractImagesFromFeedXml(xml);
 
   const items: RawFeedItem[] = (feed.items ?? [])
     .filter((it) => it.link && it.title)

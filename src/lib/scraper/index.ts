@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Article, Lang, ScrapeResult, SourceType } from "../types";
 import { BUILTIN_FEEDS, LEGACY_BLOCKED_URLS, type FeedTarget } from "./feeds";
-import { mapPool, parseFeed, publisherFromUrl, type RawFeedItem } from "./fetch";
+import { fetchOgImage, mapPool, parseFeed, publisherFromUrl, sanitizeImageUrl, type RawFeedItem } from "./fetch";
 import { fetchGdeltArticles } from "../gdelt";
 import { fetchBingNews } from "../bingNews";
 import {
@@ -224,7 +224,7 @@ async function candidateFromItem(
       language,
       published_at: publishedAt.toISOString(),
       summary,
-      image_url: item.imageUrl ?? null,
+      image_url: sanitizeImageUrl(item.imageUrl) ?? null,
       state,
       incident_type: detectIncidentType(`${title} ${rawSummary}`),
     },
@@ -338,6 +338,7 @@ export async function runScrape(
               link: a.url,
               isoDate: a.seendate || undefined,
               contentSnippet: a.summary ?? undefined,
+              imageUrl: a.imageUrl ?? undefined,
             },
             {
               name: publisherFromUrl(a.url) ?? a.domain ?? "GDELT",
@@ -397,6 +398,20 @@ export async function runScrape(
 
   // Dedupe within the batch by normalized URL (first wins).
   const seen = new Set<string>();
+  // Lightweight og:image fallback for accepted candidates whose RSS item
+  // carried no image. Bounded (max 30 pages, 3s timeout each, concurrency 6)
+  // and gated on the remaining soft time budget — a slow or failing page
+  // just leaves image_url null and never blocks or fails ingestion.
+  const noImg = candidates.filter((c) => !c.image_url);
+  if (noImg.length > 0 && Date.now() - t0 < TIME_BUDGET_MS - 8000) {
+    const ogCap = Math.min(noImg.length, 30);
+    await mapPool(noImg.slice(0, ogCap), 6, async (c) => {
+      if (Date.now() - t0 > TIME_BUDGET_MS - 5000) return;
+      const img = await fetchOgImage(c.url, 3000);
+      if (img) c.image_url = img;
+    });
+  }
+
   const unique = candidates.filter((c) => {
     if (seen.has(c.url)) return false;
     seen.add(c.url);

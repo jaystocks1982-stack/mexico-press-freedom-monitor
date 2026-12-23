@@ -64,6 +64,8 @@ export interface GdeltArticle {
   language: Lang;
   seendate: string;
   summary: string | null;
+  /** GDELT artlist socialimage (direct publisher CDN image, when present) */
+  imageUrl?: string;
   mexicoScoped: boolean;
 }
 
@@ -145,6 +147,11 @@ export async function fetchGdeltArticles(opts: {
           language: gdeltLangToLang(a.language, query.language),
           seendate: gdeltDateToIso(String(a.seendate ?? "")) ?? "",
           summary: null,
+          imageUrl:
+            typeof (a as { socialimage?: unknown }).socialimage === "string" &&
+            (a as { socialimage: string }).socialimage
+              ? (a as { socialimage: string }).socialimage
+              : undefined,
           mexicoScoped: query.mexicoScoped,
         });
       }
