@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import { FileText, Plus, Trash2 } from "lucide-react";
+import { FileText, ImagePlus, Plus, Trash2 } from "lucide-react";
 
 import type { BlogPost, BlogType } from "@/lib/types";
 import { slugify } from "@/lib/blog";
@@ -248,6 +248,79 @@ function PostForm({
   }));
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
 
+  // Image upload: pick a file, upload to /api/admin/upload-blog-image, then
+  // insert ![alt](url) at the cursor of the target body field.
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const bodyEnRef = useRef<HTMLTextAreaElement>(null);
+  const bodyEsRef = useRef<HTMLTextAreaElement>(null);
+  const [uploadTarget, setUploadTarget] = useState<"body_en" | "body_es" | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const pickImage = (target: "body_en" | "body_es") => {
+    setUploadTarget(target);
+    setUploadError(null);
+    fileInputRef.current?.click();
+  };
+
+  const onFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !uploadTarget) return;
+    setUploading(true);
+    setUploadError(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/admin/upload-blog-image", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? res.statusText);
+      const ta = uploadTarget === "body_en" ? bodyEnRef.current : bodyEsRef.current;
+      const snippet = `![Image description](${data.url})`;
+      if (ta) {
+        const start = ta.selectionStart ?? form[uploadTarget].length;
+        const end = ta.selectionEnd ?? start;
+        const next = form[uploadTarget].slice(0, start) + snippet + form[uploadTarget].slice(end);
+        set({ [uploadTarget]: next } as Partial<typeof form>);
+        requestAnimationFrame(() => {
+          ta.focus();
+          ta.selectionStart = ta.selectionEnd = start + snippet.length;
+        });
+      } else {
+        set({ [uploadTarget]: form[uploadTarget] + "\n" + snippet } as Partial<typeof form>);
+      }
+    } catch (err) {
+      setUploadError(`${b.uploadFailed}: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setUploading(false);
+      setUploadTarget(null);
+    }
+  };
+
+  const bodyField = (label: string, key: "body_en" | "body_es", taRef: React.RefObject<HTMLTextAreaElement | null>) => (
+    <label className="block sm:col-span-2">
+      <span className="label flex items-center justify-between">
+        <span>{label}</span>
+        <button
+          type="button"
+          onClick={() => pickImage(key)}
+          disabled={uploading}
+          className="btn !px-2 !py-0.5 !text-[11px] disabled:opacity-60"
+          title="Upload an image and insert it at the cursor"
+        >
+          <ImagePlus size={12} />
+          {uploading && uploadTarget === key ? b.uploadingImage : b.insertImage}
+        </button>
+      </span>
+      <textarea
+        ref={taRef}
+        className="input min-h-40 font-mono text-xs"
+        value={form[key]}
+        onChange={(e) => set({ [key]: e.target.value } as Partial<typeof form>)}
+      />
+    </label>
+  );
+
   const field = (
     label: string,
     value: string,
@@ -322,8 +395,21 @@ function PostForm({
         {field(b.titleEs, form.title_es, (v) => set({ title_es: v }))}
         {field(b.summaryEn, form.summary_en, (v) => set({ summary_en: v }))}
         {field(b.summaryEs, form.summary_es, (v) => set({ summary_es: v }))}
-        {field(b.bodyEn, form.body_en, (v) => set({ body_en: v }), { textarea: true })}
-        {field(b.bodyEs, form.body_es, (v) => set({ body_es: v }), { textarea: true })}
+        {bodyField(b.bodyEn, "body_en", bodyEnRef)}
+        {bodyField(b.bodyEs, "body_es", bodyEsRef)}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          className="hidden"
+          onChange={onFilePicked}
+        />
+        <p className="sm:col-span-2 text-xs text-neutral-500 dark:text-neutral-400">{b.editorHint}</p>
+        {uploadError && (
+          <p role="alert" className="sm:col-span-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+            {uploadError}
+          </p>
+        )}
       </div>
       <div className="mt-4 flex gap-2">
         <button
