@@ -76,13 +76,14 @@ export function Header() {
     }`;
 
   // Desktop nav: light editorial text links with a crisp red active underline.
-  const desktopLinkClass = (href: string) => cn("nav-link", pathname === href && "nav-link-active");
+  const desktopLinkClass = (href: string) =>
+    cn("nav-link whitespace-nowrap shrink-0", pathname === href && "nav-link-active");
 
   const langToggle = (compact: boolean) => (
     <div
       role="group"
       aria-label="Language"
-      className="flex items-center rounded-md border border-neutral-300 dark:border-neutral-700"
+      className={`flex items-center rounded-md border border-neutral-300 dark:border-neutral-700 ${compact ? "" : "h-8"}`}
     >
       {(["en", "es"] as Lang[]).map((l) => (
         <button
@@ -90,7 +91,7 @@ export function Header() {
           type="button"
           onClick={() => setLang(l)}
           aria-label={l === "en" ? "English" : "Español"}
-          className={`${compact ? "min-h-[36px] px-2 py-1" : "px-2.5 py-1.5"} text-xs font-semibold uppercase tracking-wide transition-colors first:rounded-l-md last:rounded-r-md ${
+          className={`${compact ? "min-h-[36px] px-2 py-1" : "h-full px-2.5"} text-xs font-semibold uppercase tracking-wide transition-colors first:rounded-l-md last:rounded-r-md ${
             lang === l
               ? "bg-ink text-paper dark:bg-neutral-200 dark:text-charcoal"
               : "text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
@@ -154,10 +155,10 @@ export function Header() {
           <button
             type="button"
             onClick={() => setModalOpen(true)}
-            className="btn btn-primary ml-1 !px-3 !py-1.5 text-[13px]"
+            className="btn btn-primary ml-1 inline-flex h-8 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-medium"
           >
-            <BellRing size={15} strokeWidth={1.75} />
-            <span className="hidden xl:inline">{dict.subscribe}</span>
+            <BellRing size={14} strokeWidth={1.75} />
+            {dict.alerts}
           </button>
         </nav>
 
