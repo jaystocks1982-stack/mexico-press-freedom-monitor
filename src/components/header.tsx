@@ -218,9 +218,6 @@ export function Header() {
               {dict.subtitle}
             </span>
           </div>
-          <p className="mt-1 flex items-center text-xs text-neutral-500 dark:text-neutral-400">
-            {livePill}
-          </p>
         </Link>
         {alertsButton()}
       </div>
@@ -271,6 +268,10 @@ export function Header() {
             <span className="mx-2 h-4 w-px shrink-0 bg-neutral-300 dark:bg-neutral-700" aria-hidden />
             {langToggle("h-8")}
             <ThemeToggle />
+            <span className="mx-2 h-4 w-px shrink-0 bg-neutral-300 dark:bg-neutral-700" aria-hidden />
+            <span className="flex shrink-0 items-center whitespace-nowrap text-xs text-neutral-500 dark:text-neutral-400">
+              {livePill}
+            </span>
           </nav>
           <div className="ml-auto flex items-center gap-1.5">
             {searchBox}
