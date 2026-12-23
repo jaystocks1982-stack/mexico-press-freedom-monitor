@@ -55,17 +55,17 @@ export function FilterBar({
   ];
 
   return (
-    <section className="hairline-t mt-6 space-y-3 border-t-0 pb-4 pt-4">
-      {/* Language view tabs */}
+    <section className="hairline-t mt-4 space-y-2.5 border-t-0 pb-3 pt-3">
+      {/* Slim single row: language segmented control (left) + range pills (right) */}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="label !mb-0 mr-1">{dict.languageLabel}</span>
-        <div className="flex rounded-md border border-neutral-300 dark:border-neutral-700">
+        <span className="label !mb-0 mr-0.5">{dict.languageLabel}</span>
+        <div className="flex h-8 items-center rounded-md border border-neutral-300 dark:border-neutral-700">
           {langTabs.map((t, i) => (
             <button
               key={t.value}
               type="button"
               onClick={() => set({ lang: t.value })}
-              className={`px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`h-full px-2.5 text-[11px] font-semibold transition-colors ${
                 i === 0 ? "rounded-l-md" : i === langTabs.length - 1 ? "rounded-r-md" : ""
               } ${
                 filters.lang === t.value
@@ -77,9 +77,26 @@ export function FilterBar({
             </button>
           ))}
         </div>
+        <div className="ml-auto flex items-center gap-1" role="group" aria-label={dict.dateLabel}>
+          {ranges.map((r) => (
+            <button
+              key={r.value}
+              type="button"
+              onClick={() => set({ range: r.value })}
+              title={dict.dateLabel}
+              className={`h-7 rounded-full border px-2.5 text-[11px] font-semibold transition-colors ${
+                filters.range === r.value
+                  ? "border-ink bg-ink text-paper dark:border-neutral-200 dark:bg-neutral-200 dark:text-charcoal"
+                  : "border-neutral-300 bg-transparent text-neutral-500 hover:border-neutral-400 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800"
+              }`}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
         <div className="relative sm:col-span-2 lg:col-span-2">
           <Search
             size={15}
@@ -87,7 +104,7 @@ export function FilterBar({
           />
           <input
             type="search"
-            className="input !pl-9"
+            className="input !h-9 !py-0 !pl-9"
             placeholder={dict.searchPlaceholder}
             value={filters.q}
             onChange={(e) => set({ q: e.target.value })}
@@ -96,7 +113,7 @@ export function FilterBar({
         </div>
         <div>
           <select
-            className="input"
+            className="input !h-9 !py-0"
             value={filters.state}
             onChange={(e) => set({ state: e.target.value })}
             aria-label={dict.stateLabel}
@@ -111,7 +128,7 @@ export function FilterBar({
         </div>
         <div>
           <select
-            className="input"
+            className="input !h-9 !py-0"
             value={filters.incident}
             onChange={(e) => set({ incident: e.target.value })}
             aria-label={dict.categoryLabel}
@@ -126,7 +143,7 @@ export function FilterBar({
         </div>
         <div>
           <select
-            className="input"
+            className="input !h-9 !py-0"
             value={filters.outlet}
             onChange={(e) => set({ outlet: e.target.value })}
             aria-label={dict.outletLabel}
@@ -141,7 +158,7 @@ export function FilterBar({
         </div>
         <div>
           <select
-            className="input"
+            className="input !h-9 !py-0"
             value={filters.year}
             onChange={(e) => set({ year: e.target.value })}
             aria-label={dict.yearLabel}
@@ -153,23 +170,6 @@ export function FilterBar({
               </option>
             ))}
           </select>
-        </div>
-        <div className="flex gap-1 sm:col-span-2 lg:col-span-6">
-          {ranges.map((r) => (
-            <button
-              key={r.value}
-              type="button"
-              onClick={() => set({ range: r.value })}
-              className={`flex-1 rounded-md border px-2 py-2 text-xs font-semibold transition-colors ${
-                filters.range === r.value
-                  ? "border-ink bg-ink text-paper dark:border-neutral-200 dark:bg-neutral-200 dark:text-charcoal"
-                  : "border-neutral-300 text-neutral-500 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800"
-              }`}
-              title={dict.dateLabel}
-            >
-              {r.label}
-            </button>
-          ))}
         </div>
       </div>
     </section>

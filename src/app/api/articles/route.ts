@@ -103,6 +103,14 @@ export async function GET(request: NextRequest) {
     ...new Set((metaRows ?? []).map((r) => new Date(r.published_at).getUTCFullYear())),
   ].sort((a, b) => b - a);
 
+  // Freshness marker for the header LIVE indicator: newest visible article.
+  const { data: latestRow } = await supabase
+    .from("articles")
+    .select("published_at")
+    .eq("is_hidden", false)
+    .order("published_at", { ascending: false })
+    .limit(1);
+
   return NextResponse.json({
     articles: data ?? [],
     featured,
@@ -111,5 +119,6 @@ export async function GET(request: NextRequest) {
     total: count ?? 0,
     page,
     limit,
+    lastUpdated: latestRow?.[0]?.published_at ?? null,
   });
 }

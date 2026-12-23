@@ -4,6 +4,8 @@ const en = {
     siteTitle: "Mexico Press Freedom Monitor",
     tagline:
       "Aggregated coverage of attacks on journalists, censorship, surveillance and media safety in Mexico.",
+    headerTagline: "Press freedom in Mexico, monitored daily.",
+    live: "Live",
     feed: "Feed",
     admin: "Admin",
     subscribe: "Subscribe to Alerts",
@@ -264,6 +266,8 @@ const es: typeof en = {
     siteTitle: "Monitor de Libertad de Prensa en México",
     tagline:
       "Cobertura agregada sobre ataques a periodistas, censura, vigilancia digital y seguridad de los medios en México.",
+    headerTagline: "Libertad de prensa en México, monitoreada a diario.",
+    live: "En vivo",
     feed: "Noticias",
     admin: "Admin",
     subscribe: "Recibir Alertas",

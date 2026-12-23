@@ -13,6 +13,8 @@ const config: Config = {
         paper: "#faf9f6",
         ink: "#1a1a1a",
         charcoal: "#16181d",
+        // Signature editorial red (matches the MPFM og-logo underline)
+        accent: { DEFAULT: "#DC2626", deep: "#B91C1C" },
       },
       maxWidth: {
         editorial: "72rem",

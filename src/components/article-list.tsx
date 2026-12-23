@@ -48,17 +48,17 @@ export function ArticleList({
   return (
     <div>
       {featured && (
-        <section className="mt-4 rounded-md border border-amber-300 bg-amber-50/60 p-4 dark:border-amber-800 dark:bg-amber-950/30">
+        <section className="mt-4 rounded-md border border-amber-300/80 border-l-4 border-l-amber-400 bg-amber-50/70 p-4 shadow-sm dark:border-amber-800/80 dark:border-l-amber-500 dark:bg-amber-950/30">
           <p className="mb-1 flex items-center gap-1 text-[11px] font-bold uppercase tracking-widest text-amber-700 dark:text-amber-400">
             <Pin size={12} /> {dict.featured}
           </p>
-          <ArticleCard article={featured} />
+          <ArticleCard article={featured} featured />
         </section>
       )}
 
       {groups.map((g) => (
-        <section key={g.key} className="mt-2">
-          <h2 className="hairline sticky top-[57px] z-10 bg-paper/90 py-2 font-serif text-sm font-semibold uppercase tracking-wider text-neutral-500 backdrop-blur dark:bg-charcoal/90 dark:text-neutral-400">
+        <section key={g.key} className="mt-1">
+          <h2 className="hairline sticky top-[59px] z-10 bg-paper/90 py-1.5 font-serif text-[11px] font-semibold uppercase tracking-widest text-neutral-500 backdrop-blur dark:bg-charcoal/90 dark:text-neutral-400">
             {g.label}
           </h2>
           <div>

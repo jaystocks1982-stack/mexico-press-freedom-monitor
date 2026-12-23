@@ -8,6 +8,18 @@ import { cn, formatDateTime, relativeTime } from "@/lib/utils";
 
 import { resolveDisplayText } from "@/lib/display";
 
+// 3px left accent bar per incident category: deep crimson for killings,
+// amber/orange for violence, slate for censorship/surveillance, emerald for
+// protection/policy, muted gray for general.
+const ACCENT_BAR: Record<string, string> = {
+  killing: "border-l-[#B91C1C] dark:border-l-red-500",
+  violence_attack: "border-l-orange-500 dark:border-l-orange-400",
+  judicial_harassment: "border-l-amber-600 dark:border-l-amber-500",
+  censorship_surveillance: "border-l-slate-500 dark:border-l-slate-400",
+  policy_protection: "border-l-emerald-600 dark:border-l-emerald-500",
+  general: "border-l-neutral-300 dark:border-l-neutral-700",
+};
+
 const INCIDENT_STYLES: Record<string, string> = {
   killing: "border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300",
   violence_attack:
@@ -21,7 +33,7 @@ const INCIDENT_STYLES: Record<string, string> = {
   general: "",
 };
 
-export function ArticleCard({ article }: { article: Article }) {
+export function ArticleCard({ article, featured = false }: { article: Article; featured?: boolean }) {
   const { lang, dict } = useLang();
   const [expanded, setExpanded] = useState(false);
   const [imgOk, setImgOk] = useState(true);
@@ -49,7 +61,12 @@ export function ArticleCard({ article }: { article: Article }) {
     display.summary.trim() !== display.title.trim();
 
   return (
-    <article className="hairline py-5 first:pt-0">
+    <article
+      className={cn(
+        "hairline border-l-[3px] py-5 pl-3 pr-1 first:pt-0 transition-colors duration-150 hover:bg-neutral-50 dark:hover:bg-neutral-900/50",
+        ACCENT_BAR[incident] ?? ACCENT_BAR.general
+      )}
+    >
       <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
         <span className="font-semibold uppercase tracking-wide text-neutral-700 dark:text-neutral-300">
           {article.source_name}
@@ -90,7 +107,12 @@ export function ArticleCard({ article }: { article: Article }) {
 
       <div className="mt-2 flex items-start gap-4">
         <div className="min-w-0 flex-1">
-          <h2 className="font-serif text-lg font-semibold leading-snug sm:text-xl">
+          <h2
+            className={cn(
+              "font-serif font-semibold leading-snug",
+              featured ? "text-xl sm:text-2xl" : "text-lg sm:text-xl"
+            )}
+          >
             <a
               href={article.url}
               target="_blank"
