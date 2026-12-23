@@ -22,6 +22,8 @@ import { createClient } from "@/lib/supabase/client";
 import { MEXICAN_STATES } from "@/lib/scraper/tags";
 
 import { toMexicoCityDateInput, todayInMexicoCity } from "@/lib/publishedAt";
+
+import { DEFAULT_PAGE_SIZE, showingRange } from "@/lib/adminArticles";
 import { formatDateTime } from "@/lib/utils";
 import type { Article, BlogPost, IncidentType, Lang, ScrapeLog, ScrapeResult, Source, SourceType } from "@/lib/types";
 
@@ -40,12 +42,16 @@ type Tab = "scrape" | "articles" | "sources" | "blog";
 export function AdminDashboard({
   email,
   initialArticles,
+  initialArticlesTotal,
+  initialArticlesTotalAll,
   initialSources,
   initialLogs,
   initialPosts,
 }: {
   email: string;
   initialArticles: Article[];
+  initialArticlesTotal: number;
+  initialArticlesTotalAll: number;
   initialSources: Source[];
   initialLogs: ScrapeLog[];
   initialPosts: BlogPost[];
@@ -53,7 +59,7 @@ export function AdminDashboard({
   const { lang, dict } = useLang();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("scrape");
-  const [articles, setArticles] = useState(initialArticles);
+  const [articlesTotalAll, setArticlesTotalAll] = useState(initialArticlesTotalAll);
   const [sources, setSources] = useState(initialSources);
   const [logs, setLogs] = useState(initialLogs);
   const [posts, setPosts] = useState(initialPosts);
@@ -66,7 +72,7 @@ export function AdminDashboard({
 
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: "scrape", label: dict.runScrape },
-    { id: "articles", label: `${dict.articles} (${articles.length})` },
+    { id: "articles", label: `${dict.articles} (${articlesTotalAll})` },
     { id: "sources", label: `${dict.sources} (${sources.length})` },
     { id: "blog", label: `${dict.blog.tab} (${posts.length})` },
   ];
@@ -110,7 +116,11 @@ export function AdminDashboard({
         />
       )}
       {tab === "articles" && (
-        <ArticlesPanel articles={articles} onChanged={setArticles} />
+        <ArticlesPanel
+          initialArticles={initialArticles}
+          initialTotal={initialArticlesTotal}
+          initialTotalAll={initialArticlesTotalAll}
+        />
       )}
       {tab === "sources" && <SourcesPanel sources={sources} onChanged={setSources} />}
       {tab === "blog" && <BlogManager posts={posts} onChanged={setPosts} />}
@@ -295,22 +305,36 @@ function Stat({ label, value }: { label: string; value: number }) {
 /* ── Articles tab ───────────────────────────────────────────────────────── */
 
 function ArticlesPanel({
-  articles,
-  onChanged,
+  initialArticles,
+  initialTotal,
+  initialTotalAll,
 }: {
-  articles: Article[];
-  onChanged: (a: Article[]) => void;
+  initialArticles: Article[];
+  initialTotal: number;
+  initialTotalAll: number;
 }) {
   const { lang, dict } = useLang();
   const [editing, setEditing] = useState<Article | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [filter, setFilter] = useState<"all" | "hidden" | "featured">("all");
+  const [query, setQuery] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = DEFAULT_PAGE_SIZE;
+  const [list, setList] = useState<Article[]>(initialArticles);
+  const [total, setTotal] = useState(initialTotal);
+  const [totalAll, setTotalAll] = useState(initialTotalAll);
+  const [loading, setLoading] = useState(false);
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [patchError, setPatchError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleteMsg, setDeleteMsg] = useState<string | null>(null);
   const [translateBusy, setTranslateBusy] = useState(false);
   const [translateMsg, setTranslateMsg] = useState<string | null>(null);
 
-  // One-click backfill: translate all ES articles whose title_en is NULL.
+  // One-click backfill: translate all ES articles whose title_en is NULL
+  // and all EN articles whose title_es is NULL.
   const backfillTranslations = async () => {
     if (translateBusy) return;
     setTranslateBusy(true);
@@ -338,28 +362,37 @@ function ArticlesPanel({
     }
   };
 
-  const [patchError, setPatchError] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [deleteMsg, setDeleteMsg] = useState<string | null>(null);
+  // debounce the search box
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQ(query.trim()), 350);
+    return () => clearTimeout(t);
+  }, [query]);
 
-  const removeArticle = async (a: Article) => {
-    setPatchError(null);
-    setDeleteMsg(null);
-    const res = await fetch(`/api/admin/articles?id=${a.id}`, { method: "DELETE" });
-    if (res.ok) {
-      onChanged(articles.filter((x) => x.id !== a.id));
-      setConfirmDeleteId(null);
-      setDeleteMsg(dict.articleDeleted);
-      setTimeout(() => setDeleteMsg((cur) => (cur === dict.articleDeleted ? null : cur)), 4000);
-    } else {
-      let msg = `${res.status} ${res.statusText}`;
-      try {
+  // (re)fetch the current page whenever page/filter/search changes
+  const reload = async (p = page, f = filter, q = debouncedQ) => {
+    setLoading(true);
+    try {
+      const sp = new URLSearchParams({ page: String(p), pageSize: String(pageSize), filter: f });
+      if (q) sp.set("q", q);
+      const res = await fetch(`/api/admin/articles?${sp}`);
+      if (res.ok) {
         const data = await res.json();
-        if (data.error) msg = String(data.error);
-      } catch { /* keep status */ }
-      setPatchError(msg);
-      setConfirmDeleteId(null);
+        setList(data.articles ?? []);
+        setTotal(data.total ?? 0);
+        setTotalAll(data.totalAll ?? 0);
+      }
+    } finally {
+      setLoading(false);
     }
+  };
+  useEffect(() => {
+    reload(page, filter, debouncedQ);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, filter, debouncedQ]);
+
+  const gotoFilter = (f: "all" | "hidden" | "featured") => {
+    setFilter(f);
+    setPage(1);
   };
 
   const patch = async (id: string, patchBody: Record<string, unknown>) => {
@@ -371,13 +404,13 @@ function ArticlesPanel({
     });
     if (res.ok) {
       const { article } = await res.json();
-      onChanged(
-        articles.map((a) =>
+      setList((cur) =>
+        cur.map((a) =>
           a.id === id ? article : patchBody.is_featured === true ? { ...a, is_featured: false } : a
         )
       );
+      reload();
     } else {
-      // Surface the exact server/Supabase error instead of failing silently.
       let msg = `${res.status} ${res.statusText}`;
       try {
         const data = await res.json();
@@ -387,9 +420,29 @@ function ArticlesPanel({
     }
   };
 
-  // One-click "Copy for X": EN headline + URL; ES headline gets an (ES) tag
-  // (machine translation would need an external endpoint — fall back to the
-  // original headline + "(ES)" + direct publisher URL).
+  const removeArticle = async (a: Article) => {
+    setPatchError(null);
+    setDeleteMsg(null);
+    const res = await fetch(`/api/admin/articles?id=${a.id}`, { method: "DELETE" });
+    if (res.ok) {
+      setList((cur) => cur.filter((x) => x.id !== a.id));
+      setConfirmDeleteId(null);
+      setDeleteMsg(dict.articleDeleted);
+      setTimeout(() => setDeleteMsg((cur) => (cur === dict.articleDeleted ? null : cur)), 4000);
+      if (page > 1 && list.length === 1) setPage(page - 1);
+      else reload();
+    } else {
+      let msg = `${res.status} ${res.statusText}`;
+      try {
+        const data = await res.json();
+        if (data.error) msg = String(data.error);
+      } catch { /* keep status */ }
+      setPatchError(msg);
+      setConfirmDeleteId(null);
+    }
+  };
+
+  // One-click "Copy for X": EN headline + URL; ES headline gets an (ES) tag.
   const copyForX = async (a: Article) => {
     const text =
       a.language === "es" ? `${a.title} (ES)\n${a.url}` : `${a.title}\n${a.url}`;
@@ -402,9 +455,9 @@ function ArticlesPanel({
     }
   };
 
-  const visible = articles.filter((a) =>
-    filter === "hidden" ? a.is_hidden : filter === "featured" ? a.is_featured : true
-  );
+  const { from, to } = showingRange(page, pageSize, total);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const visible = list;
 
   return (
     <section className="mt-6 space-y-4">
@@ -414,7 +467,7 @@ function ArticlesPanel({
             <button
               key={f}
               type="button"
-              onClick={() => setFilter(f)}
+              onClick={() => gotoFilter(f)}
               className={`px-3 py-1.5 text-xs font-semibold capitalize ${
                 i === 0 ? "rounded-l-md" : i === 2 ? "rounded-r-md" : ""
               } ${filter === f ? "bg-ink text-paper dark:bg-neutral-200 dark:text-charcoal" : "text-neutral-500 dark:text-neutral-400"}`}
@@ -423,6 +476,14 @@ function ArticlesPanel({
             </button>
           ))}
         </div>
+        <input
+          type="search"
+          className="input !w-auto min-w-52 flex-1 sm:max-w-xs"
+          placeholder={dict.searchArticles}
+          value={query}
+          onChange={(e) => { setQuery(e.target.value); setPage(1); }}
+          aria-label={dict.searchArticles}
+        />
         <button
           type="button"
           onClick={backfillTranslations}
@@ -460,7 +521,7 @@ function ArticlesPanel({
       {visible.length === 0 ? (
         <p className="py-8 text-center text-sm text-neutral-500">{dict.noArticles}</p>
       ) : (
-        <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
+        <ul className={`divide-y divide-neutral-200 dark:divide-neutral-800 ${loading ? "opacity-60 transition-opacity" : ""}`}>
           {visible.map((a) => (
             <li key={a.id} className={`py-3 ${a.is_hidden ? "opacity-50" : ""}`}>
               <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
@@ -516,29 +577,45 @@ function ArticlesPanel({
         </ul>
       )}
 
+      {/* pagination */}
+      <div className="flex flex-wrap items-center gap-2 border-t border-neutral-200 pt-3 text-xs text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
+        <span>
+          {dict.showingArticles
+            .replace("{from}", String(from))
+            .replace("{to}", String(to))
+            .replace("{total}", String(total))}
+          {totalAll !== total ? ` · ${dict.articles} (${totalAll})` : ""}
+        </span>
+        <div className="ml-auto flex gap-2">
+          <button type="button" className="btn !px-2.5 !py-1 text-xs" disabled={page <= 1 || loading} onClick={() => setPage(page - 1)}>
+            ← {dict.previous}
+          </button>
+          <span className="px-1 py-1">{page} / {totalPages}</span>
+          <button type="button" className="btn !px-2.5 !py-1 text-xs" disabled={page >= totalPages || loading} onClick={() => setPage(page + 1)}>
+            {dict.next} →
+          </button>
+        </div>
+      </div>
+
+      {showAdd && (
+        <AddArticleModal
+          onClose={() => setShowAdd(false)}
+          onAdded={() => { setShowAdd(false); setPage(1); reload(1, filter, debouncedQ); }}
+        />
+      )}
       {editing && (
         <EditArticleModal
           article={editing}
           onClose={() => setEditing(null)}
-          onSaved={(saved) => {
-            onChanged(articles.map((a) => (a.id === saved.id ? saved : a)));
+          onSaved={() => {
             setEditing(null);
-          }}
-        />
-      )}
-      {showAdd && (
-        <AddArticleModal
-          onClose={() => setShowAdd(false)}
-          onAdded={(saved) => {
-            onChanged([saved, ...articles]);
-            setShowAdd(false);
+            reload();
           }}
         />
       )}
     </section>
   );
 }
-
 function ActionBtn({
   children,
   onClick,

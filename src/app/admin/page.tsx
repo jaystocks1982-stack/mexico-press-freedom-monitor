@@ -4,6 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { AdminDashboard } from "@/components/admin/admin-dashboard";
 import type { Article, BlogPost, ScrapeLog, Source } from "@/lib/types";
 
+import { DEFAULT_PAGE_SIZE, pageRange } from "@/lib/adminArticles";
+
 export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
@@ -13,12 +15,19 @@ export default async function AdminPage() {
 
   const supabase = createAdminClient();
 
-  const [articlesRes, sourcesRes, logsRes, postsRes] = await Promise.all([
+  const { from, to } = pageRange(1, DEFAULT_PAGE_SIZE);
+  const [articlesRes, articlesTotalRes, articlesTotalAllRes, sourcesRes, logsRes, postsRes] = await Promise.all([
     supabase
       .from("articles")
-      .select("*")
+      .select("*", { count: "exact" })
       .order("published_at", { ascending: false })
-      .limit(100),
+      .range(from, to),
+    supabase
+      .from("articles")
+      .select("id", { count: "exact", head: true }),
+    supabase
+      .from("articles")
+      .select("id", { count: "exact", head: true }),
     supabase.from("sources").select("*").order("name"),
     supabase
       .from("scrape_logs")
@@ -33,6 +42,8 @@ export default async function AdminPage() {
       <AdminDashboard
         email={email}
         initialArticles={(articlesRes.data ?? []) as Article[]}
+        initialArticlesTotal={articlesTotalRes.count ?? articlesRes.data?.length ?? 0}
+        initialArticlesTotalAll={articlesTotalAllRes.count ?? 0}
         initialSources={(sourcesRes.data ?? []) as Source[]}
         initialLogs={(logsRes.data ?? []) as ScrapeLog[]}
         initialPosts={(postsRes.data ?? []) as BlogPost[]}

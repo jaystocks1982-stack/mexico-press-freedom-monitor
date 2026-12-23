@@ -9,6 +9,8 @@ import { translateText } from "@/lib/translate";
 
 import { buildArticleUpdates, deleteArticleId, shouldRetranslate } from "@/lib/articleUpdates";
 
+import { pageRange, parseListQuery, searchClause } from "@/lib/adminArticles";
+
 import { revalidatePath } from "next/cache";
 import { detectIncidentType, detectState } from "@/lib/scraper/tags";
 import type { IncidentType, Lang, SourceType } from "@/lib/types";
@@ -21,6 +23,46 @@ const SOURCE_TYPES: SourceType[] = [
   "regional",
   "international",
 ];
+
+/** GET: paginated article list for the /admin Articles tab.
+ *  Params: page (1-based), pageSize (default 50, max 200), filter
+ *  (all|featured|hidden), q (ilike over title/source_name/state/url).
+ *  Returns { articles, total, totalAll, page, pageSize }. */
+export async function GET(request: NextRequest) {
+  if (!(await isAdminSession())) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const { page, pageSize, filter, q } = parseListQuery(request.nextUrl.searchParams);
+  const supabase = createAdminClient();
+
+  let query = supabase
+    .from("articles")
+    .select("*", { count: "exact" });
+  if (filter === "featured") query = query.eq("is_featured", true);
+  if (filter === "hidden") query = query.eq("is_hidden", true);
+  const clause = searchClause(q);
+  if (clause) query = query.or(clause);
+  const { from, to } = pageRange(page, pageSize);
+  const { data, error, count } = await query
+    .order("published_at", { ascending: false })
+    .range(from, to);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  // True total across ALL statuses (drives the 'Articles (N)' tab label).
+  const { count: totalAll, error: countErr } = await supabase
+    .from("articles")
+    .select("id", { count: "exact", head: true });
+  if (countErr) return NextResponse.json({ error: countErr.message }, { status: 500 });
+
+  return NextResponse.json({
+    ok: true,
+    articles: data ?? [],
+    total: count ?? 0,
+    totalAll: totalAll ?? 0,
+    page,
+    pageSize,
+  });
+}
 
 /** POST: manually add a custom breaking-news link. */
 export async function POST(request: NextRequest) {
