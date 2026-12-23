@@ -112,10 +112,7 @@ export function LeadHero({ article }: { article: Article }) {
 
   return (
     <section
-      className={cn(
-        "grid grid-cols-1 gap-6 border-b border-black/15 pb-8 dark:border-white/15 lg:grid-cols-12 lg:gap-8",
-        showImg ? "" : ""
-      )}
+      className="grid grid-cols-1 items-stretch gap-6 border-b border-black/15 pb-8 dark:border-white/15 lg:grid-cols-12 lg:gap-8"
     >
       {/* Text column */}
       <div className={cn("flex min-w-0 flex-col justify-center", showImg ? "lg:col-span-5" : "lg:col-span-12")}>
@@ -158,14 +155,14 @@ export function LeadHero({ article }: { article: Article }) {
 
       {/* Lead photograph — collapses to the full-width hero when missing/broken */}
       {showImg && (
-        <figure className="min-w-0 lg:col-span-7">
+        <figure className="flex h-full min-w-0 flex-col lg:col-span-7">
           <a
             href={article.url}
             target="_blank"
             rel="noopener noreferrer"
             tabIndex={-1}
             aria-hidden
-            className="block aspect-[16/9] w-full overflow-hidden rounded-sm border border-black/10 dark:border-white/10"
+            className="relative block aspect-[16/9] w-full min-h-[260px] flex-1 overflow-hidden rounded-sm border border-black/10 dark:border-white/10 lg:aspect-auto lg:min-h-[320px]"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -174,10 +171,10 @@ export function LeadHero({ article }: { article: Article }) {
               loading="eager"
               referrerPolicy="no-referrer"
               onError={() => setImgOk(false)}
-              className="h-full w-full object-cover"
+              className="absolute inset-0 h-full w-full object-cover object-center"
             />
           </a>
-          <figcaption className="mt-1.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
+          <figcaption className="mt-2 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
             {dict.sourceLabel}: {article.source_name}
           </figcaption>
         </figure>
