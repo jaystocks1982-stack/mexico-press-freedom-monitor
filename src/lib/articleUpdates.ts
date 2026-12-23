@@ -3,6 +3,29 @@ import { parsePublishedAt } from "./publishedAt";
 import type { IncidentType, Lang } from "./types";
 
 /**
+ * Normalize a manual image_url input (pure, unit-tested): trims whitespace,
+ * empty/null → null (clears the image), otherwise must parse as an http(s)
+ * URL (protocol-relative or scheme-less upgraded to https://).
+ */
+export function normalizeImageUrlInput(
+  raw: unknown
+): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (raw === null || raw === undefined) return { ok: true, value: null };
+  const t = String(raw).trim();
+  if (!t) return { ok: true, value: null };
+  try {
+    const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
+    if (u.protocol !== "http:" && u.protocol !== "https:") {
+      return { ok: false, error: "image_url must be an http(s) URL" };
+    }
+    u.protocol = "https:";
+    return { ok: true, value: u.toString() };
+  } catch {
+    return { ok: false, error: "image_url is not a valid URL" };
+  }
+}
+
+/**
  * Pure builder for PATCH /api/admin/articles updates.
  * Extracted from the route so the field-mapping rules are unit-testable.
  *
@@ -36,6 +59,12 @@ export function buildArticleUpdates(body: Record<string, unknown>): {
   if (typeof body.summary_en === "string") updates.summary_en = body.summary_en.trim() || null;
   if (typeof body.title_es === "string") updates.title_es = body.title_es.trim() || null;
   if (typeof body.summary_es === "string") updates.summary_es = body.summary_es.trim() || null;
+  if ("image_url" in body) {
+    // manual thumbnail management: null/"" clears, valid https URL required
+    const r = normalizeImageUrlInput(body.image_url);
+    if (!r.ok) return { error: r.error };
+    updates.image_url = r.value;
+  }
   if (body.published_at !== undefined && body.published_at !== null) {
     const parsed = parsePublishedAt(body.published_at);
     if (!parsed) {

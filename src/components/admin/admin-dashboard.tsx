@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
@@ -8,6 +8,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  Image as ImageIcon,
   Pin,
   PinOff,
   Play,
@@ -316,7 +317,7 @@ function ArticlesPanel({
   const { lang, dict } = useLang();
   const [editing, setEditing] = useState<Article | null>(null);
   const [showAdd, setShowAdd] = useState(false);
-  const [filter, setFilter] = useState<"all" | "hidden" | "featured">("all");
+  const [filter, setFilter] = useState<"all" | "hidden" | "featured" | "noimage">("all");
   const [query, setQuery] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
   const [page, setPage] = useState(1);
@@ -334,6 +335,7 @@ function ArticlesPanel({
   const [translateMsg, setTranslateMsg] = useState<string | null>(null);
   const [imgBusy, setImgBusy] = useState(false);
   const [imgMsg, setImgMsg] = useState<string | null>(null);
+  const [imgEditing, setImgEditing] = useState<Article | null>(null);
 
   // One-click backfill: translate all ES articles whose title_en is NULL
   // and all EN articles whose title_es is NULL.
@@ -419,7 +421,7 @@ function ArticlesPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, filter, debouncedQ]);
 
-  const gotoFilter = (f: "all" | "hidden" | "featured") => {
+  const gotoFilter = (f: "all" | "hidden" | "featured" | "noimage") => {
     setFilter(f);
     setPage(1);
   };
@@ -492,16 +494,16 @@ function ArticlesPanel({
     <section className="mt-6 space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex rounded-md border border-neutral-300 dark:border-neutral-700">
-          {(["all", "featured", "hidden"] as const).map((f, i) => (
+          {(["all", "featured", "hidden", "noimage"] as const).map((f, i) => (
             <button
               key={f}
               type="button"
               onClick={() => gotoFilter(f)}
               className={`px-3 py-1.5 text-xs font-semibold capitalize ${
-                i === 0 ? "rounded-l-md" : i === 2 ? "rounded-r-md" : ""
+                i === 0 ? "rounded-l-md" : i === 3 ? "rounded-r-md" : ""
               } ${filter === f ? "bg-ink text-paper dark:bg-neutral-200 dark:text-charcoal" : "text-neutral-500 dark:text-neutral-400"}`}
             >
-              {f === "all" ? dict.allLanguages === "All" ? "All" : "Todos" : f === "featured" ? dict.featured : dict.hidden}
+              {f === "all" ? dict.allLanguages === "All" ? "All" : "Todos" : f === "featured" ? dict.featured : f === "hidden" ? dict.hidden : dict.noImage}
             </button>
           ))}
         </div>
@@ -574,6 +576,18 @@ function ArticlesPanel({
                 {a.incident_type && <span className="chip">{dict.incidents[a.incident_type]}</span>}
                 {a.is_featured && <span className="chip border-amber-400 text-amber-600">{dict.featured}</span>}
                 {a.is_hidden && <span className="chip border-red-300 text-red-600">{dict.hidden}</span>}
+                {a.image_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={a.image_url}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="h-6 w-9 rounded-sm border border-black/10 object-cover dark:border-white/10"
+                    onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+                  />
+                ) : (
+                  <span className="chip border-dashed">{dict.noImage}</span>
+                )}
                 <span className="ml-auto">{formatDateTime(a.published_at, lang)}</span>
               </div>
               <a
@@ -602,6 +616,9 @@ function ArticlesPanel({
                   {copiedId === a.id ? dict.copied : dict.copyForX}
                 </ActionBtn>
                 <ActionBtn onClick={() => setEditing(a)}>{dict.edit}</ActionBtn>
+                <ActionBtn onClick={() => setImgEditing(a)} icon={<ImageIcon size={13} />}>
+                  {dict.imageBtn}
+                </ActionBtn>
                 {confirmDeleteId === a.id ? (
                   <>
                     <ActionBtn onClick={() => removeArticle(a)}>
@@ -652,6 +669,16 @@ function ArticlesPanel({
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
+            reload();
+          }}
+        />
+      )}
+      {imgEditing && (
+        <EditImageModal
+          article={imgEditing}
+          onClose={() => setImgEditing(null)}
+          onSaved={() => {
+            setImgEditing(null);
             reload();
           }}
         />
@@ -1198,6 +1225,115 @@ function EditSourceModal({
 }
 
 /* ── Shared modal / field ───────────────────────────────────────────────── */
+
+/** Modal to set/clear an article thumbnail: paste a URL or upload a file. */
+function EditImageModal({
+  article,
+  onClose,
+  onSaved,
+}: {
+  article: Article;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { dict } = useLang();
+  const [url, setUrl] = useState(article.image_url ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [previewOk, setPreviewOk] = useState(true);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const save = async (imageUrl: string | null) => {
+    setBusy(true);
+    setError(null);
+    setSavedMsg(null);
+    try {
+      const res = await fetch("/api/admin/articles", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: article.id, image_url: imageUrl }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `${res.status} ${res.statusText}`);
+      setSavedMsg(dict.imageSaved);
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  };
+
+  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("folder", "articles");
+      const res = await fetch("/api/admin/upload-blog-image", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `${res.status} ${res.statusText}`);
+      setUrl(data.url);
+      setPreviewOk(true);
+      await save(data.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title={dict.imageBtn} onClose={onClose}>
+      <div className="space-y-3">
+        <Field label={dict.fieldImageUrl}>
+          <input
+            className="input font-mono text-xs"
+            value={url}
+            placeholder="https://…"
+            onChange={(e) => { setUrl(e.target.value); setPreviewOk(true); }}
+          />
+        </Field>
+        {url.trim() && previewOk && (
+          <div className="overflow-hidden rounded-md border border-black/10 dark:border-white/10">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={url.trim()}
+              alt=""
+              referrerPolicy="no-referrer"
+              onError={() => setPreviewOk(false)}
+              className="max-h-44 w-full object-cover"
+            />
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+            {error}
+          </p>
+        )}
+        {savedMsg && <p role="status" className="text-xs text-emerald-600 dark:text-emerald-400">{savedMsg}</p>}
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={onFile} />
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn btn-primary !px-3 !py-1.5 !text-xs disabled:opacity-60" disabled={busy} onClick={() => save(url.trim() || null)}>
+            {dict.saveImage}
+          </button>
+          <button type="button" className="btn !px-3 !py-1.5 !text-xs disabled:opacity-60" disabled={busy || !article.image_url} onClick={() => save(null)}>
+            {dict.clearImage}
+          </button>
+          <button type="button" className="btn !px-3 !py-1.5 !text-xs disabled:opacity-60" disabled={busy} onClick={() => fileRef.current?.click()}>
+            <ImageIcon size={13} /> {dict.uploadImage}
+          </button>
+          <button type="button" className="btn !px-3 !py-1.5 !text-xs ml-auto" onClick={onClose}>
+            {dict.cancel}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 
 function Modal({
   title,

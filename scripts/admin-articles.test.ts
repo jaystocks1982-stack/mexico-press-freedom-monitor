@@ -61,5 +61,11 @@ check("empty q → null (no filter)", searchClause("") === null);
   check("ilike wildcards escaped", !!esc && esc.includes("100\\%\\_x"));
 }
 
+// ── parseListQuery: noimage filter ──────────────────────────────────────────
+{
+  check("filter=noimage accepted", parseListQuery(sp({ filter: "noimage" })).filter === "noimage");
+  check("unknown filter falls back to all", parseListQuery(sp({ filter: "bogus" })).filter === "all");
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

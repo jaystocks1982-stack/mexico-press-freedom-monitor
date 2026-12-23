@@ -4,7 +4,7 @@
  * and the ES→EN retranslation trigger rules.
  */
 
-import { buildArticleUpdates, deleteArticleId, shouldRetranslate } from "../src/lib/articleUpdates";
+import { buildArticleUpdates, deleteArticleId, normalizeImageUrlInput, shouldRetranslate } from "../src/lib/articleUpdates";
 
 let pass = 0;
 let fail = 0;
@@ -64,6 +64,27 @@ check("query string wins over body", deleteArticleId("q1", { id: "b1" }) === "q1
 check("missing id → null (400)", deleteArticleId(null, {}) === null);
 check("blank id → null", deleteArticleId("   ", null) === null);
 check("non-object body → null", deleteArticleId(null, "nope") === null);
+
+// ── normalizeImageUrlInput (manual image_url management) ───────────────────
+{
+  check("https URL kept", normalizeImageUrlInput("https://cdn.x.com/a.jpg") .ok && (normalizeImageUrlInput("https://cdn.x.com/a.jpg") as any).value === "https://cdn.x.com/a.jpg");
+  check("http upgraded to https", (normalizeImageUrlInput("http://x.com/a.png") as any).value === "https://x.com/a.png");
+  check("scheme-less URL upgraded", (normalizeImageUrlInput("cdn.x.com/a.png") as any).value === "https://cdn.x.com/a.png");
+  check("whitespace trimmed", (normalizeImageUrlInput("  https://x.com/a.jpg  ") as any).value === "https://x.com/a.jpg");
+  check("empty string clears to null", (normalizeImageUrlInput("   ") as any).value === null);
+  check("null clears to null", (normalizeImageUrlInput(null) as any).value === null);
+  check("data: URI rejected", !normalizeImageUrlInput("data:image/png;base64,AA").ok);
+  check("garbage rejected", !normalizeImageUrlInput("not a url").ok);
+
+  const ok = buildArticleUpdates({ id: "1", image_url: "https://cdn.x.com/i.jpg" });
+  check("PATCH builder passes image_url through", ok.updates?.image_url === "https://cdn.x.com/i.jpg" && !ok.error);
+  const cleared = buildArticleUpdates({ id: "1", image_url: "" });
+  check("PATCH builder clears image_url on empty string", cleared.updates?.image_url === null);
+  const bad = buildArticleUpdates({ id: "1", image_url: "data:image/png;base64,AA" });
+  check("PATCH builder rejects non-http(s) image_url", !!bad.error && !bad.updates);
+  const absent = buildArticleUpdates({ id: "1", title: "x" });
+  check("PATCH builder leaves image_url alone when not sent", !("image_url" in (absent.updates ?? {})));
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

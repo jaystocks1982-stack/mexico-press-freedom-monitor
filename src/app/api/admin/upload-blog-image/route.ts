@@ -7,9 +7,10 @@ import { isAdminSession } from "@/lib/supabase/server";
 /**
  * POST /api/admin/upload-blog-image
  *
- * Authenticated multipart upload of one blog image (PNG/JPG/WebP/GIF,
- * max 5 MB) to the PUBLIC Supabase Storage bucket `blog-images`.
- * Returns { url } — the public URL to embed as ![alt](url) in Markdown.
+ * Authenticated multipart upload of one image (PNG/JPG/WebP/GIF, max 5 MB)
+ * to the PUBLIC Supabase Storage bucket `blog-images`. Optional form field
+ * `folder` = "posts" (default, blog editor) or "articles" (admin article
+ * thumbnails). Returns { url } — the public URL to embed/save.
  *
  * Setup (Supabase Dashboard): create a PUBLIC bucket named `blog-images`
  * with a policy allowing the service role to insert, e.g.:
@@ -57,8 +58,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "file too large — max 5 MB" }, { status: 413 });
   }
 
+  // Optional subfolder inside the same public bucket: "posts" (blog editor)
+  // or "articles" (manual article thumbnails in /admin).
+  const folderRaw = String(formData.get("folder") ?? "posts").trim();
+  const folder = folderRaw === "articles" ? "articles" : "posts";
+
   const supabase = createAdminClient();
-  const path = `posts/${crypto.randomUUID()}.${ext}`;
+  const path = `${folder}/${crypto.randomUUID()}.${ext}`;
   const { error: upErr } = await supabase.storage
     .from("blog-images")
     .upload(path, file, { contentType: file.type, upsert: false });

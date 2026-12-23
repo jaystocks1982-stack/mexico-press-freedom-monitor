@@ -1,4 +1,4 @@
-export type ArticlesFilter = "all" | "featured" | "hidden";
+export type ArticlesFilter = "all" | "featured" | "hidden" | "noimage";
 
 export const DEFAULT_PAGE_SIZE = 50;
 export const MAX_PAGE_SIZE = 200;
@@ -20,7 +20,8 @@ export function parseListQuery(sp: URLSearchParams): ListQuery {
   const rawSize = Math.floor(Number(sp.get("pageSize")) || DEFAULT_PAGE_SIZE) || DEFAULT_PAGE_SIZE;
   const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, rawSize));
   const f = sp.get("filter") ?? "all";
-  const filter: ArticlesFilter = f === "featured" || f === "hidden" ? f : "all";
+  const filter: ArticlesFilter =
+    f === "featured" || f === "hidden" || f === "noimage" ? f : "all";
   const q = (sp.get("q") ?? "").trim();
   return { page, pageSize, filter, q };
 }

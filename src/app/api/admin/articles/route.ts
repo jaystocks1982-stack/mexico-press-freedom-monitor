@@ -40,6 +40,7 @@ export async function GET(request: NextRequest) {
     .select("*", { count: "exact" });
   if (filter === "featured") query = query.eq("is_featured", true);
   if (filter === "hidden") query = query.eq("is_hidden", true);
+  if (filter === "noimage") query = query.is("image_url", null);
   const clause = searchClause(q);
   if (clause) query = query.or(clause);
   const { from, to } = pageRange(page, pageSize);
