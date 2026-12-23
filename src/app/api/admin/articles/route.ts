@@ -5,7 +5,7 @@ import { normalizeUrl } from "@/lib/scraper/normalize";
 
 import { parsePublishedAt } from "@/lib/publishedAt";
 
-import { translateText } from "@/lib/translate";
+import { normalizeLang, translateText } from "@/lib/translate";
 
 import { buildArticleUpdates, deleteArticleId, shouldRetranslate } from "@/lib/articleUpdates";
 
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
   if (!url || !title) {
     return NextResponse.json({ error: "url and title are required" }, { status: 400 });
   }
-  const language: Lang = body.language === "en" ? "en" : "es";
+  const language: Lang = normalizeLang(body.language);
   const sourceType = SOURCE_TYPES.includes(body.source_type) ? body.source_type : "national";
   const haystack = `${title} ${body.summary ?? ""} ${url}`;
   // Date-only selections (YYYY-MM-DD) are pinned to noon America/Mexico_City
@@ -181,8 +181,8 @@ export async function PATCH(request: NextRequest) {
         .select("language,title,summary")
         .eq("id", id)
         .single();
-      const lang = (updates.language as Lang | undefined) ?? (row?.language as Lang | undefined) ?? "es";
-      const target = lang === "es" ? "en" : "es";
+      const lang = normalizeLang((updates.language as string | undefined) ?? (row?.language as string | undefined) ?? "es");
+      const target: "en" | "es" = lang === "es" ? "en" : "es";
       const t = await translateText(
         (updates.title as string | undefined) ?? String(row?.title ?? ""),
         (updates.summary as string | undefined) ?? (row?.summary ? String(row.summary) : null),

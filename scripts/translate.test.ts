@@ -2,7 +2,7 @@
  * Translation fallback + EN/ES display tests — run with `npm test`.
  */
 
-import { extractJsonObject, translateText, translateToEnglish, translateToSpanish } from "../src/lib/translate";
+import { extractJsonObject, normalizeLang, translateBatch, translateText, translateToEnglish, translateToSpanish, type Translation } from "../src/lib/translate";
 import { resolveDisplayText } from "../src/lib/display";
 
 let pass = 0;
@@ -125,6 +125,52 @@ async function main() {
       t.title_en === null && typeof t.error === "string" && t.error.length > 0);
     if (savedM) process.env.MISTRAL_API_KEY = savedM;
     else delete process.env.MISTRAL_API_KEY;
+  }
+
+  // ── normalizeLang: case-insensitive language handling ─────────────────────
+  check("normalizeLang('ES') === 'es'", normalizeLang("ES") === "es");
+  check("normalizeLang('es') === 'es'", normalizeLang("es") === "es");
+  check("normalizeLang('EN') === 'en'", normalizeLang("EN") === "en");
+  check("normalizeLang('en') === 'en'", normalizeLang("en") === "en");
+  check("normalizeLang('Spanish') === 'es'", normalizeLang("Spanish") === "es");
+  check("normalizeLang('English') === 'en'", normalizeLang("English") === "en");
+  check("normalizeLang(null) defaults to 'es'", normalizeLang(null) === "es");
+
+  // ── translateBatch: per-item resilience + direction by language ───────────
+  {
+    const items = [
+      { title: "ES uno", summary: "resumen uno", language: "ES" },
+      { title: "ES dos (falla)", summary: null, language: "es" },
+      { title: "EN one", summary: "summary one", language: "EN" },
+      { title: "EN two (throws)", summary: null, language: "en" },
+    ];
+    const applied: Array<{ title: string; t: Translation }> = [];
+    const fakeTranslate = async (title: string, _summary: string | null, target: "en" | "es"): Promise<Translation> => {
+      if (title.includes("falla")) return { title: null, summary: null, error: "rate limited 429" };
+      if (title.includes("throws")) throw new Error("socket hang up");
+      return { title: target === "en" ? `EN:${title}` : `ES:${title}`, summary: "s" } as unknown as Translation;
+    };
+    const batch = await translateBatch(items, fakeTranslate, (item, t) => {
+      applied.push({ title: item.title, t });
+    });
+    check("translateBatch: 2 ok, 2 failed, batch not aborted", batch.ok === 2 && batch.failed === 2);
+    check("translateBatch: direction counts by language (ES→en=1, EN→es=1)",
+      batch.okEn === 1 && batch.okEs === 1);
+    check("translateBatch: errors collected", batch.errors.length === 2 && batch.errors[0].includes("429"));
+    check("translateBatch: onResult fired for every non-throwing item (ok + error-return)",
+      applied.length === 3 && applied.some((a) => a.title === "ES dos (falla)" && a.t.error !== undefined));
+    check("translateBatch: thrown item counted as failed, not passed to onResult",
+      batch.errors.some((e) => e.includes("socket hang up")) && !applied.some((a) => a.title.includes("throws")));
+    const esUno = applied.find((a) => a.title === "ES uno");
+    const enOne = applied.find((a) => a.title === "EN one");
+    check("uppercase 'ES' item translated toward EN", esUno?.t.title === "EN:ES uno");
+    check("uppercase 'EN' item translated toward ES", enOne?.t.title === "ES:EN one");
+  }
+
+  // ── translateBatch: empty batch is a no-op ────────────────────────────────
+  {
+    const batch = await translateBatch([], async () => ({ title: "x", summary: null }));
+    check("translateBatch([]) → zeros, no throw", batch.ok === 0 && batch.failed === 0);
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);

@@ -14,7 +14,9 @@ import {
 } from "./normalize";
 import { assessRelevance } from "./relevance";
 
-import { translateText } from "../translate";
+import { normalizeLang, translateBatch, translateText } from "../translate";
+
+import { drainUntranslated, type DrainResult } from "../translateDrain";
 import { detectIncidentType, detectState } from "./tags";
 
 // Tuned for Vercel Hobby's 60s hard limit: 5s per-feed abort, batches of 12,
@@ -204,7 +206,7 @@ async function candidateFromItem(
   const ageDays = (Date.now() - publishedAt.getTime()) / 86400000;
   if (ageDays > MAX_AGE_DAYS) return { candidate: null, reasons: ["invalid"] };
 
-  const language: Lang = target.language;
+  const language: Lang = normalizeLang(target.language);
 
   // Never tag a non-Mexican-domain article as 'Nacional' unless a Mexico
   // anchor was positively matched in the text (or the source is a trusted
@@ -442,25 +444,36 @@ export async function runScrape(
   // ever written to Supabase, regardless of which source produced it.
   const finalList = deduped.filter((c) => !isBlockedAggregatorUrl(c.url));
 
-  // Scrape-time translation: Spanish items get an English headline/summary
-  // (best-effort — a missing key or API error just leaves nulls and never
-  // fails the scrape). Skipped when the soft time budget is nearly spent.
-  const translatable = finalList.filter((c) => c.language === "es" || c.language === "en");
-  if (translatable.length > 0 && Date.now() - t0 < TIME_BUDGET_MS - 10000) {
-    await mapPool(translatable, 4, async (c) => {
-      // Bidirectional: ES → title_en/summary_en, EN → title_es/summary_es.
-      const target = c.language === "es" ? "en" : "es";
-      const t = await translateText(c.title, c.summary, target);
-      // Only set keys when we actually have a translation, so the upsert
-      // never references unmigrated columns with nulls.
-      if (target === "en") {
-        if (t.title) c.title_en = t.title;
-        if (t.summary) c.summary_en = t.summary;
-      } else {
-        if (t.title) c.title_es = t.title;
-        if (t.summary) c.summary_es = t.summary;
+  // Scrape-time translation (bidirectional, best-effort, logged). A missing
+  // key or API error just leaves nulls and never fails the scrape; the
+  // end-of-run drain below heals anything skipped here.
+  const translatable = finalList.filter((c) => {
+    const l = normalizeLang(c.language);
+    return l === "es" || l === "en";
+  });
+  if (translatable.length > 0 && Date.now() - t0 < TIME_BUDGET_MS - 3000) {
+    const batch = await translateBatch(
+      translatable.map((c) => ({ c, title: c.title, summary: c.summary, language: c.language })),
+      (title, summary, target) => translateText(title, summary, target),
+      (item, t) => {
+        // Apply results back onto the candidate (only non-null keys, so the
+        // upsert never references unmigrated columns with nulls). One
+        // failed item never aborts the rest of the batch.
+        if (t.error || !t.title) return;
+        const lang = normalizeLang(item.c.language);
+        if (lang === "es") {
+          item.c.title_en = t.title;
+          if (t.summary) item.c.summary_en = t.summary;
+        } else {
+          item.c.title_es = t.title;
+          if (t.summary) item.c.summary_es = t.summary;
+        }
       }
-    });
+    );
+    console.log(`[translate] scrape batch: ok=${batch.ok} (es→en=${batch.okEn}, en→es=${batch.okEs}) failed=${batch.failed} of ${translatable.length}`);
+    if (batch.errors[0]) console.error("[translate] first error:", batch.errors[0]);
+  } else if (translatable.length > 0) {
+    console.log(`[translate] scrape batch SKIPPED (time budget; ${translatable.length} item(s) left for end-of-run drain)`);
   }
 
   // Thumbnails come straight from the RSS XML (media:content / media:thumbnail
@@ -503,6 +516,27 @@ export async function runScrape(
     }
   }
 
+  // End-of-run safety-net drain: translate up to 20 previously-ungtranslated
+  // articles (ES→EN and EN→ES) so a transient Mistral timeout on this run is
+  // healed automatically on the next cron run with no manual click. Never
+  // throws and never breaks the scrape response.
+  let drain: DrainResult | null = null;
+  try {
+    drain = await drainUntranslated(supabase, {
+      limit: 20,
+      deadlineMs: t0 + TIME_BUDGET_MS + 15000,
+      logPrefix: "[scrape]",
+    });
+    if (drain.scanned > 0) {
+      console.log(
+        `[scrape] translation drain: scanned=${drain.scanned} es→en=${drain.translatedEn} en→es=${drain.translatedEs} failed=${drain.failed} remaining=${drain.remaining}` +
+          (drain.apiError ? ` apiError=${drain.apiError}` : "")
+      );
+    }
+  } catch (e) {
+    console.error("[scrape] translation drain crashed (ignored):", e);
+  }
+
   const finishedAt = new Date();
   const result: ScrapeResult = {
     ok: true,
@@ -513,6 +547,7 @@ export async function runScrape(
     duplicates,
     errors,
     perSource,
+    ...(drain ? { translations: drain } : {}),
   };
 
   await supabase.from("scrape_logs").insert({

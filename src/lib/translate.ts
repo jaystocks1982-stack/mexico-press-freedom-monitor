@@ -160,3 +160,59 @@ export async function translateToSpanish(title: string, summary: string | null):
   const t = await translateText(title, summary, "es");
   return { title_es: t.title, summary_es: t.summary, error: t.error };
 }
+
+/**
+ * Normalize any language value to the canonical lowercase Lang.
+ * Handles "ES"/"es"/"Spanish"/"EN"/"en"/"English" uniformly.
+ * Pure (unit-tested).
+ */
+export function normalizeLang(value: unknown): "en" | "es" {
+  const v = String(value ?? "").toLowerCase();
+  if (v.includes("en") || v.includes("ingl")) return "en";
+  return "es";
+}
+
+export interface BatchResult {
+  ok: number;
+  failed: number;
+  /** ok count for ES→EN items */
+  okEn: number;
+  /** ok count for EN→ES items */
+  okEs: number;
+  errors: string[];
+}
+
+/**
+ * Translate a batch of {id, title, summary, language} items, one per target
+ * direction. A transient error on ONE item never aborts the rest — every
+ * item is wrapped in its own try/catch. Never throws. Pure-ish (takes the
+ * translate fn, so tests inject a fake).
+ */
+export async function translateBatch<T extends { title: string; summary: string | null; language: string }>(
+  items: T[],
+  translate: (title: string, summary: string | null, target: "en" | "es") => Promise<Translation>,
+  onResult?: (item: T, t: Translation) => void | Promise<void>
+): Promise<BatchResult> {
+  const result: BatchResult = { ok: 0, failed: 0, okEn: 0, okEs: 0, errors: [] };
+  for (const item of items) {
+    const lang = normalizeLang(item.language);
+    const target = lang === "es" ? "en" : "es";
+    try {
+      const t = await translate(item.title, item.summary, target);
+      if (t.error) {
+        result.failed++;
+        result.errors.push(t.error);
+      } else {
+        result.ok++;
+        if (target === "en") result.okEn++;
+        else result.okEs++;
+      }
+      await onResult?.(item, t);
+    } catch (e) {
+      // transient failure on this item only — keep going with the batch
+      result.failed++;
+      result.errors.push(e instanceof Error ? e.message : String(e));
+    }
+  }
+  return result;
+}

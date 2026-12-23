@@ -105,4 +105,14 @@ export interface ScrapeResult {
     /** rejection breakdown by classifier reason: mexico / press / signal / foreign / noise / invalid */
     rejected?: Record<string, number>;
   }>;
+  /** end-of-run translation safety-net drain (ES→EN / EN→ES backfill) */
+  translations?: {
+    scanned: number;
+    translatedEn: number;
+    translatedEs: number;
+    failed: number;
+    remaining: number;
+    partial: boolean;
+    apiError: string | null;
+  };
 }
