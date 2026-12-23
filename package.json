@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "tsx scripts/relevance.test.ts && tsx scripts/dedupe.test.ts && tsx scripts/discovery.test.ts && tsx scripts/blog.test.ts && tsx scripts/analytics.test.ts && tsx scripts/published-at.test.ts && tsx scripts/translate.test.ts && tsx scripts/article-updates.test.ts && tsx scripts/post-meta.test.ts && tsx scripts/source-updates.test.ts && tsx scripts/admin-articles.test.ts && tsx scripts/images.test.ts && tsx scripts/embeds.test.ts",
+    "test": "tsx scripts/relevance.test.ts && tsx scripts/dedupe.test.ts && tsx scripts/discovery.test.ts && tsx scripts/blog.test.ts && tsx scripts/analytics.test.ts && tsx scripts/published-at.test.ts && tsx scripts/translate.test.ts && tsx scripts/article-updates.test.ts && tsx scripts/post-meta.test.ts && tsx scripts/source-updates.test.ts && tsx scripts/admin-articles.test.ts && tsx scripts/images.test.ts && tsx scripts/embeds.test.ts && tsx scripts/markdown-toolbar.test.ts",
     "generate:og-logo": "node scripts/generate-og-logo.mjs"
   },
   "dependencies": {
@@ -26,6 +26,8 @@
     "react-dom": "19.0.0",
     "react-markdown": "^9.1.0",
     "recharts": "^2.15.4",
+    "rehype-raw": "^7.0.0",
+    "rehype-sanitize": "^6.0.0",
     "resend": "^6.41.0",
     "rss-parser": "^3.13.0"
   },

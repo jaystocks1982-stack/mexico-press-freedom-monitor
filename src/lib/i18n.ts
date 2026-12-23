@@ -149,6 +149,8 @@ const en = {
       uploadFailed: "Image upload failed",
       editorHint:
         "Tip: use Insert Image to upload screenshots, or paste a standalone YouTube, X, Instagram, TikTok, or Facebook link on its own line to embed it automatically.",
+      write: "Write",
+      preview: "Preview",
     },
     navAnalytics: "Analytics",
     analytics: {
@@ -432,6 +434,8 @@ const es: typeof en = {
       uploadFailed: "Falló la subida de la imagen",
       editorHint:
         "Tip: usa Insertar imagen para subir capturas, o pega un enlace de YouTube, X, Instagram, TikTok o Facebook solo en su propia línea para incrustarlo automáticamente.",
+      write: "Escribir",
+      preview: "Vista previa",
     },
     navAnalytics: "Analíticas",
     analytics: {

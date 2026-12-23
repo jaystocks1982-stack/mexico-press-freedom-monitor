@@ -2,7 +2,33 @@
 
 import { useRef, useState } from "react";
 
-import { FileText, ImagePlus, Plus, Trash2 } from "lucide-react";
+import {
+  Bold,
+  FileText,
+  Heading2,
+  Heading3,
+  ImagePlus,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  Minus,
+  Plus,
+  Quote,
+  Strikethrough,
+  Trash2,
+  Underline,
+} from "lucide-react";
+import { MarkdownBody } from "../markdown-body";
+import {
+  insertHr,
+  insertLink,
+  prefixLines,
+  toggleHeading,
+  wrapSelection,
+  type TextState,
+} from "@/lib/markdownToolbar";
+import { cn } from "@/lib/utils";
 
 import type { BlogPost, BlogType } from "@/lib/types";
 import { slugify } from "@/lib/blog";
@@ -256,6 +282,7 @@ function PostForm({
   const [uploadTarget, setUploadTarget] = useState<"body_en" | "body_es" | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ body_en: boolean; body_es: boolean }>({ body_en: false, body_es: false });
 
   const pickImage = (target: "body_en" | "body_es") => {
     setUploadTarget(target);
@@ -297,29 +324,119 @@ function PostForm({
     }
   };
 
-  const bodyField = (label: string, key: "body_en" | "body_es", taRef: React.RefObject<HTMLTextAreaElement | null>) => (
-    <label className="block sm:col-span-2">
-      <span className="label flex items-center justify-between">
-        <span>{label}</span>
-        <button
-          type="button"
-          onClick={() => pickImage(key)}
-          disabled={uploading}
-          className="btn !px-2 !py-0.5 !text-[11px] disabled:opacity-60"
-          title="Upload an image and insert it at the cursor"
-        >
-          <ImagePlus size={12} />
-          {uploading && uploadTarget === key ? b.uploadingImage : b.insertImage}
-        </button>
-      </span>
-      <textarea
-        ref={taRef}
-        className="input min-h-40 font-mono text-xs"
-        value={form[key]}
-        onChange={(e) => set({ [key]: e.target.value } as Partial<typeof form>)}
-      />
-    </label>
+  // Apply a toolbar transform at the current cursor/selection of a body field.
+  const applyTransform = (key: "body_en" | "body_es", fn: (s: TextState) => TextState) => {
+    const ta = key === "body_en" ? bodyEnRef.current : bodyEsRef.current;
+    const text = form[key];
+    const start = ta?.selectionStart ?? text.length;
+    const end = ta?.selectionEnd ?? start;
+    const next = fn({ text, selectionStart: start, selectionEnd: end });
+    set({ [key]: next.text } as Partial<typeof form>);
+    requestAnimationFrame(() => {
+      if (ta) {
+        ta.focus();
+        ta.selectionStart = next.selectionStart;
+        ta.selectionEnd = next.selectionEnd;
+      }
+    });
+  };
+
+  const onBodyKeyDown = (key: "body_en" | "body_es") => (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === "b") {
+      e.preventDefault();
+      applyTransform(key, (s) => wrapSelection(s, "**", "**", "bold text"));
+    } else if (k === "i") {
+      e.preventDefault();
+      applyTransform(key, (s) => wrapSelection(s, "*", "*", "italic text"));
+    } else if (k === "u") {
+      e.preventDefault();
+      applyTransform(key, (s) => wrapSelection(s, "<u>", "</u>", "underlined text"));
+    }
+  };
+
+  const tbBtn = (
+    title: string,
+    onClick: () => void,
+    icon: React.ReactNode
+  ) => (
+    <button
+      type="button"
+      title={title}
+      // keep the textarea selection when clicking toolbar buttons
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      className="inline-flex h-7 w-7 items-center justify-center rounded border border-transparent text-neutral-500 hover:border-neutral-300 hover:bg-neutral-100 hover:text-ink dark:text-neutral-400 dark:hover:border-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+    >
+      {icon}
+    </button>
   );
+
+  const bodyField = (label: string, key: "body_en" | "body_es", taRef: React.RefObject<HTMLTextAreaElement | null>) => {
+    const isPreview = preview[key];
+    return (
+      <div className="sm:col-span-2">
+        {/* toolbar + write/preview toggle */}
+        <div className="mb-1 flex flex-wrap items-center gap-1">
+          <span className="label !mb-0 mr-1">{label}</span>
+          <div className="flex flex-wrap items-center gap-0.5">
+            {tbBtn("Bold (Ctrl+B)", () => applyTransform(key, (s) => wrapSelection(s, "**", "**", "bold text")), <Bold size={14} />)}
+            {tbBtn("Italic (Ctrl+I)", () => applyTransform(key, (s) => wrapSelection(s, "*", "*", "italic text")), <Italic size={14} />)}
+            {tbBtn("Underline (Ctrl+U)", () => applyTransform(key, (s) => wrapSelection(s, "<u>", "</u>", "underlined text")), <Underline size={14} />)}
+            {tbBtn("Strikethrough", () => applyTransform(key, (s) => wrapSelection(s, "~~", "~~", "struck text")), <Strikethrough size={14} />)}
+            {tbBtn("Heading 2", () => applyTransform(key, (s) => toggleHeading(s, 2)), <Heading2 size={14} />)}
+            {tbBtn("Heading 3", () => applyTransform(key, (s) => toggleHeading(s, 3)), <Heading3 size={14} />)}
+            {tbBtn("Bullet list", () => applyTransform(key, (s) => prefixLines(s, "ul")), <List size={14} />)}
+            {tbBtn("Numbered list", () => applyTransform(key, (s) => prefixLines(s, "ol")), <ListOrdered size={14} />)}
+            {tbBtn("Blockquote", () => applyTransform(key, (s) => prefixLines(s, "quote")), <Quote size={14} />)}
+            {tbBtn("Link", () => applyTransform(key, insertLink), <Link2 size={14} />)}
+            {tbBtn("Horizontal rule", () => applyTransform(key, insertHr), <Minus size={14} />)}
+            <button
+              type="button"
+              onClick={() => pickImage(key)}
+              disabled={uploading}
+              className="btn !px-2 !py-0.5 !text-[11px] disabled:opacity-60"
+              title="Upload an image and insert it at the cursor"
+            >
+              <ImagePlus size={12} />
+              {uploading && uploadTarget === key ? b.uploadingImage : b.insertImage}
+            </button>
+          </div>
+          <div className="ml-auto flex h-7 items-center rounded-md border border-neutral-300 dark:border-neutral-700">
+            {(["write", "preview"] as const).map((mode, i) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setPreview((p) => ({ ...p, [key]: mode === "preview" }))}
+                className={cn(
+                  "h-full px-2.5 text-[11px] font-semibold",
+                  i === 0 ? "rounded-l-md" : "rounded-r-md",
+                  (mode === "preview") === isPreview
+                    ? "bg-ink text-paper dark:bg-neutral-200 dark:text-charcoal"
+                    : "text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+                )}
+              >
+                {mode === "write" ? b.write : b.preview}
+              </button>
+            ))}
+          </div>
+        </div>
+        {isPreview && (
+          <div className="mb-2 min-h-40 rounded-md border border-neutral-300 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
+            <MarkdownBody>{form[key].trim() ? form[key] : "*Nothing to preview yet.*"}</MarkdownBody>
+          </div>
+        )}
+        <textarea
+          ref={taRef}
+          className={cn("input min-h-40 font-mono text-xs", isPreview && "hidden")}
+          value={form[key]}
+          onChange={(e) => set({ [key]: e.target.value } as Partial<typeof form>)}
+          onKeyDown={onBodyKeyDown(key)}
+        />
+      </div>
+    );
+  };
 
   const field = (
     label: string,
