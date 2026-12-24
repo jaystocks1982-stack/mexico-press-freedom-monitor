@@ -1,0 +1,7 @@
+node_modules/
+android/
+!android/.gitkeep
+*.apk
+*.aab
+*.keystore
+android/app/google-services.json

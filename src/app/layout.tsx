@@ -16,6 +16,7 @@ import { LangProvider } from "@/components/providers";
 import { FilterProvider } from "@/components/filter-context";
 import { AboutProvider } from "@/components/about";
 import { Header } from "@/components/header";
+import { CapacitorBridge } from "@/components/capacitor-bridge";
 import { Footer } from "@/components/footer";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.mexicopressmonitor.org";
@@ -59,6 +60,16 @@ export const metadata: Metadata = {
   },
 };
 
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#faf9f6" },
+    { media: "(prefers-color-scheme: dark)", color: "#16181d" },
+  ],
+} as const;
+
 const themeInit = `(function(){try{var t=localStorage.getItem('theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}else{document.documentElement.classList.remove('dark');}}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -71,6 +82,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <LangProvider>
           <FilterProvider>
             <AboutProvider>
+              <CapacitorBridge />
               <Header />
               {children}
               <Footer />

@@ -379,3 +379,14 @@ create table if not exists public.push_subscriptions (
 );
 create index if not exists push_subscriptions_lang_idx on public.push_subscriptions (lang);
 alter table public.push_subscriptions enable row level security;
+
+-- ── Native device push tokens (Capacitor Android app, FCM) ────────────────────
+create table if not exists public.device_push_tokens (
+  id          uuid primary key default gen_random_uuid(),
+  token       text unique not null,
+  platform    text not null default 'android' check (platform in ('android','ios')),
+  lang        text not null default 'en' check (lang in ('en','es')),
+  created_at  timestamptz not null default now()
+);
+create index if not exists device_push_tokens_lang_idx on public.device_push_tokens (lang);
+alter table public.device_push_tokens enable row level security;

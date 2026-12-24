@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getSessionEmail, isAdminSession } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AdminDashboard } from "@/components/admin/admin-dashboard";
+import { NativeAdminGuard } from "@/components/admin/native-admin-guard";
 import type { Article, BlogPost, ScrapeLog, Source } from "@/lib/types";
 
 import { DEFAULT_PAGE_SIZE, pageRange } from "@/lib/adminArticles";
@@ -39,7 +40,8 @@ export default async function AdminPage() {
 
   return (
     <main className="mx-auto w-full max-w-editorial px-4 py-8 sm:px-6">
-      <AdminDashboard
+      <NativeAdminGuard />
+        <AdminDashboard
         email={email}
         initialArticles={(articlesRes.data ?? []) as Article[]}
         initialArticlesTotal={articlesTotalRes.count ?? articlesRes.data?.length ?? 0}

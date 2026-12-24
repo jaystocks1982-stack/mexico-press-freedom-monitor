@@ -109,10 +109,10 @@ export function LeadHero({ article }: { article: Article }) {
 
   return (
     <section
-      className="grid grid-cols-1 items-stretch gap-6 border-b border-black/15 pb-8 dark:border-white/15 lg:grid-cols-12 lg:gap-8"
+      className="grid grid-cols-1 items-stretch gap-6 border-b border-black/15 pb-8 dark:border-white/15 md:grid-cols-12 md:gap-8"
     >
       {/* Text column */}
-      <div className={cn("flex min-w-0 flex-col justify-center", showImg ? "lg:col-span-5" : "lg:col-span-12")}>
+      <div className={cn("flex min-w-0 flex-col justify-center", showImg ? "md:col-span-5" : "md:col-span-12")}>
         <MetaLine
           article={article}
           incident={incident}
@@ -152,14 +152,14 @@ export function LeadHero({ article }: { article: Article }) {
 
       {/* Lead photograph — collapses to the full-width hero when missing/broken */}
       {showImg && (
-        <figure className="flex h-full min-w-0 flex-col lg:col-span-7">
+        <figure className="flex h-full min-w-0 flex-col md:col-span-7">
           <a
             href={article.url}
             target="_blank"
             rel="noopener noreferrer"
             tabIndex={-1}
             aria-hidden
-            className="relative block aspect-[16/9] w-full min-h-[260px] flex-1 overflow-hidden rounded-sm border border-black/10 dark:border-white/10 lg:aspect-auto lg:min-h-[320px]"
+            className="relative block aspect-[16/9] w-full min-h-[260px] flex-1 overflow-hidden rounded-sm border border-black/10 dark:border-white/10 md:aspect-auto md:min-h-[320px]"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img

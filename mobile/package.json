@@ -1,0 +1,25 @@
+{
+  "name": "mpfm-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mexico Press Freedom Monitor — native Android app (Capacitor wrapper around https://www.mexicopressmonitor.org)",
+  "scripts": {
+    "sync": "npx cap sync android",
+    "open:android": "npx cap open android",
+    "build:apk": "cd android && ./gradlew assembleRelease",
+    "build:aab": "cd android && ./gradlew bundleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/app": "^9.0.0",
+    "@capacitor/browser": "^9.0.0",
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/push-notifications": "^9.0.0",
+    "@capacitor/splash-screen": "^9.0.0",
+    "@capacitor/status-bar": "^9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^9.0.0"
+  }
+}

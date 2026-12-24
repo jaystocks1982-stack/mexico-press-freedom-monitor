@@ -22,9 +22,11 @@ import { useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/types";
 
 import { cn, relativeTime } from "@/lib/utils";
+import { shouldHideAdmin } from "@/lib/capacitor";
 
 export function Header() {
   const { lang, setLang, dict } = useLang();
+  const hideAdmin = shouldHideAdmin();
   const { openAbout } = useAbout();
   const { filters, setFilters, drawerOpen, setDrawerOpen, hasActiveFilters } = useFilters();
   const [modalOpen, setModalOpen] = useState(false);
@@ -204,7 +206,7 @@ export function Header() {
   );
 
   return (
-    <header className="w-full max-w-full overflow-x-hidden bg-paper dark:bg-charcoal">
+    <header className="safe-top w-full max-w-full overflow-x-hidden bg-paper dark:bg-charcoal">
       {/* ── Tier 1 (desktop md+): compact masthead row ───────────────── */}
       <div className="mx-auto hidden w-full max-w-editorial items-center justify-between gap-4 px-4 pb-5 pt-6 sm:px-6 md:flex md:pb-6 md:pt-7">
         <Link href="/" className="min-w-0" onClick={() => setMenuOpen(false)}>
@@ -262,9 +264,11 @@ export function Header() {
             <button type="button" onClick={openAbout} className={navLinkClass("about")}>
               {dict.aboutNav}
             </button>
-            <Link href="/admin" className={navLinkClass("/admin")}>
-              {dict.admin}
-            </Link>
+            {!hideAdmin && (
+              <Link href="/admin" className={navLinkClass("/admin")}>
+                {dict.admin}
+              </Link>
+            )}
             <span className="mx-2 h-4 w-px shrink-0 bg-neutral-300 dark:bg-neutral-700" aria-hidden />
             {langToggle("h-8")}
             <ThemeToggle />
@@ -309,9 +313,11 @@ export function Header() {
             >
               {dict.aboutNav}
             </button>
-            <Link href="/admin" className={mobileLinkClass("/admin")} onClick={() => setMenuOpen(false)}>
-              {dict.admin}
-            </Link>
+            {!hideAdmin && (
+              <Link href="/admin" className={mobileLinkClass("/admin")} onClick={() => setMenuOpen(false)}>
+                {dict.admin}
+              </Link>
+            )}
           </nav>
         </div>
       )}

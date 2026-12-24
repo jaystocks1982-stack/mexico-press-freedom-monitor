@@ -8,10 +8,16 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "tsx scripts/relevance.test.ts && tsx scripts/dedupe.test.ts && tsx scripts/discovery.test.ts && tsx scripts/blog.test.ts && tsx scripts/analytics.test.ts && tsx scripts/published-at.test.ts && tsx scripts/translate.test.ts && tsx scripts/article-updates.test.ts && tsx scripts/post-meta.test.ts && tsx scripts/source-updates.test.ts && tsx scripts/admin-articles.test.ts && tsx scripts/images.test.ts && tsx scripts/embeds.test.ts && tsx scripts/markdown-toolbar.test.ts && tsx scripts/push.test.ts",
-    "generate:og-logo": "node scripts/generate-og-logo.mjs"
+    "test": "tsx scripts/relevance.test.ts && tsx scripts/dedupe.test.ts && tsx scripts/discovery.test.ts && tsx scripts/blog.test.ts && tsx scripts/analytics.test.ts && tsx scripts/published-at.test.ts && tsx scripts/translate.test.ts && tsx scripts/article-updates.test.ts && tsx scripts/post-meta.test.ts && tsx scripts/source-updates.test.ts && tsx scripts/admin-articles.test.ts && tsx scripts/images.test.ts && tsx scripts/embeds.test.ts && tsx scripts/markdown-toolbar.test.ts && tsx scripts/push.test.ts && tsx scripts/capacitor.test.ts",
+    "generate:og-logo": "node scripts/generate-og-logo.mjs",
+    "generate:app-icon": "node scripts/generate-app-icon.mjs"
   },
   "dependencies": {
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/browser": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/push-notifications": "^9.0.3",
+    "@capacitor/status-bar": "^9.0.3",
     "@fontsource/inter": "^5.3.0",
     "@fontsource/newsreader": "^5.3.0",
     "@supabase/ssr": "^0.5.2",
