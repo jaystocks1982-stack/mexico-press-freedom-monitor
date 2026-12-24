@@ -24,7 +24,11 @@ export function BlogList({
       <div className="pb-24">
         <h1 className="pt-8 font-serif text-2xl font-semibold sm:text-3xl">{sec.title}</h1>
         <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-400">{sec.desc}</p>
-        <p className="py-16 text-center text-sm text-neutral-500 dark:text-neutral-400">{sec.empty}</p>
+        <div className="mt-10 rounded-md border border-black/10 bg-white px-6 py-16 text-center dark:border-white/10 dark:bg-[#16191f]">
+          <p className="font-serif text-4xl font-bold tracking-tight text-ink dark:text-white">MPFM</p>
+          <div className="mx-auto mt-2 h-[3px] w-16 bg-accent" aria-hidden />
+          <p className="mt-4 text-sm text-neutral-500 dark:text-neutral-400">{sec.empty}</p>
+        </div>
       </div>
     );
   }

@@ -49,7 +49,9 @@ function useDisplay(article: Article) {
   return { lang, dict, incident, display, blogSection, hasSummary };
 }
 
-/** Compact metadata line shared by hero and story rows. */
+/** Metadata line shared by hero and story rows: only the topic/category
+ *  (and blog-section) stay as colored pills; outlet/time/lang/translated/
+ *  state render as clean muted uppercase text separated by middle dots. */
 function MetaLine({
   article,
   incident,
@@ -67,33 +69,28 @@ function MetaLine({
   const incidentLabel = dict.incidents[incident as keyof typeof dict.incidents] ?? incident;
   const langBadge = dict.languageBadge[article.language];
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400">
+    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
       {eyebrow}
-      <span className="font-semibold uppercase tracking-wide text-neutral-700 dark:text-neutral-300">
-        {article.source_name}
-      </span>
+      <span className="text-neutral-700 dark:text-neutral-300">{article.source_name}</span>
       <span aria-hidden>·</span>
       <time dateTime={article.published_at} title={formatDateTime(article.published_at, lang)}>
         {relativeTime(article.published_at, lang)}
       </time>
-      <span
-        className="chip !py-px font-bold"
-        title={article.language === "en" ? "English article" : "Artículo en español"}
-      >
-        {langBadge}
-      </span>
+      <span aria-hidden>·</span>
+      <span title={article.language === "en" ? "English article" : "Artículo en español"}>{langBadge}</span>
       {display.translated && (
-        <span
-          className="chip border border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-300"
-          title={lang === "es" ? "Traducido del inglés al español" : "Translated from Spanish to English"}
-        >
-          {dict.translatedPill}
-        </span>
+        <>
+          <span aria-hidden>·</span>
+          <span className="text-sky-600 dark:text-sky-400">{dict.translatedPill}</span>
+        </>
       )}
       {article.state && (
-        <span className="chip">{article.state === "Nacional" ? dict.stateNacional : article.state}</span>
+        <>
+          <span aria-hidden>·</span>
+          <span>{article.state === "Nacional" ? dict.stateNacional : article.state}</span>
+        </>
       )}
-      <span className={cn("chip border", INCIDENT_STYLES[incident])}>{incidentLabel}</span>
+      <span className={cn("chip border ml-1", INCIDENT_STYLES[incident])}>{incidentLabel}</span>
       {blogSection && (
         <span className="chip border border-indigo-300 bg-indigo-50 font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
           {blogSection}
@@ -199,7 +196,7 @@ export function ArticleCard({ article }: { article: Article }) {
           href={article.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="underline-offset-4 hover:underline"
+          className="underline-offset-4 decoration-accent/0 transition group-hover:decoration-accent hover:underline"
         >
           {display.title}
         </a>{" "}
@@ -236,7 +233,7 @@ export function ArticleCard({ article }: { article: Article }) {
   return (
     <article
       className={cn(
-        "border-b border-l-[3px] border-black/10 py-6 pl-3 pr-1 transition-colors duration-150 hover:bg-neutral-50 dark:border-white/10 dark:hover:bg-neutral-900/50",
+        "group border-b border-l-[3px] border-black/10 py-7 pl-3 pr-1 transition-colors duration-150 hover:bg-neutral-50 dark:border-white/10 dark:hover:bg-neutral-900/50",
         ACCENT_BAR[incident] ?? ACCENT_BAR.general
       )}
     >
@@ -258,7 +255,7 @@ export function ArticleCard({ article }: { article: Article }) {
               loading="lazy"
               referrerPolicy="no-referrer"
               onError={() => setImgOk(false)}
-              className="h-full w-full object-cover"
+              className="h-full w-full object-cover object-top"
             />
           </a>
         </div>
@@ -295,7 +292,7 @@ export function GridCard({ article, className }: { article: Article; className?:
             loading="lazy"
             referrerPolicy="no-referrer"
             onError={() => setImgOk(false)}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-cover object-top"
           />
         </a>
       )}

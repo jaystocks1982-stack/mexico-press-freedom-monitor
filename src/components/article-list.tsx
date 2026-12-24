@@ -78,6 +78,16 @@ export function ArticleList({
         </section>
       )}
 
+      {groups.length > 0 && (
+        <div className="mb-1 mt-2 flex items-center gap-2.5" aria-hidden>
+          <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+          <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+            {dict.latestCoverage}
+          </span>
+          <span className="h-px flex-1 bg-black/10 dark:bg-white/10" />
+        </div>
+      )}
+
       {groups.map((g) => (
         <section key={g.key} className="mt-4">
           <h2 className="hairline py-1.5 font-serif text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500 dark:text-neutral-400">
