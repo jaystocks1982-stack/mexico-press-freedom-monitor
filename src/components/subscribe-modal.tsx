@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { BellRing, X } from "lucide-react";
 import { useLang } from "./providers";
 import { isValidEmail } from "@/lib/utils";
 import type { Lang } from "@/lib/types";
@@ -21,7 +21,111 @@ export function SubscribeModal({
   const [serverError, setServerError] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
 
+  // Web Push (desktop alerts) state
+  const [pushState, setPushState] = useState<
+    "unknown" | "enabled" | "disabled" | "blocked" | "unsupported"
+  >("unknown");
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState<string | null>(null);
+
   useEffect(() => setMounted(true), []);
+
+  // Detect current push subscription status when the modal opens
+  useEffect(() => {
+    if (!open || !mounted) return;
+    if (
+      !("Notification" in window) ||
+      !("serviceWorker" in navigator) ||
+      !("PushManager" in window)
+    ) {
+      setPushState("unsupported");
+      return;
+    }
+    if (Notification.permission === "denied") {
+      setPushState("blocked");
+      return;
+    }
+    setPushState("unknown");
+    navigator.serviceWorker
+      .getRegistration("/")
+      .then((reg) => reg?.pushManager.getSubscription())
+      .then((sub) => setPushState(sub ? "enabled" : "disabled"))
+      .catch(() => setPushState("disabled"));
+  }, [open, mounted]);
+
+  const urlBase64ToUint8Array = (b64: string): Uint8Array<ArrayBuffer> => {
+    const padding = "=".repeat((4 - (b64.length % 4)) % 4);
+    const base64 = (b64 + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const raw = window.atob(base64);
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  };
+
+  const enablePush = async () => {
+    setPushBusy(true);
+    setPushError(null);
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") {
+        setPushState(perm === "denied" ? "blocked" : "disabled");
+        return;
+      }
+      const reg = await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+      const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+      if (!key) throw new Error("NEXT_PUBLIC_VAPID_PUBLIC_KEY is not configured on the server");
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(key),
+      });
+      const res = await fetch("/api/push/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subscription: sub.toJSON(), lang }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error ?? `${res.status} ${res.statusText}`);
+      }
+      setPushState("enabled");
+    } catch (e) {
+      setPushError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const disablePush = async () => {
+    setPushBusy(true);
+    setPushError(null);
+    try {
+      const reg = await navigator.serviceWorker.getRegistration("/");
+      const sub = await reg?.pushManager.getSubscription();
+      if (sub) {
+        await fetch("/api/push/unsubscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ endpoint: sub.endpoint }),
+        });
+        await sub.unsubscribe();
+      }
+      setPushState("disabled");
+    } catch (e) {
+      setPushError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const pushStatusLabel =
+    pushState === "enabled"
+      ? dict.modal.pushEnabled
+      : pushState === "blocked"
+        ? dict.modal.pushBlocked
+        : pushState === "unsupported"
+          ? dict.modal.pushUnsupported
+          : dict.modal.pushDisabled;
 
   // Escape key closes the modal
   useEffect(() => {
@@ -102,6 +206,54 @@ export function SubscribeModal({
           >
             <X size={16} />
           </button>
+        </div>
+
+        {/* Desktop push alerts */}
+        <div className="mb-5 rounded-md border border-neutral-200 p-3 dark:border-neutral-700">
+          <div className="flex items-center gap-2">
+            <BellRing size={15} className="text-accent" />
+            <h3 className="text-sm font-semibold">{dict.modal.pushTitle}</h3>
+            <span
+              className={
+                "ml-auto rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider " +
+                (pushState === "enabled"
+                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                  : pushState === "blocked" || pushState === "unsupported"
+                    ? "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300"
+                    : "bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400")
+              }
+            >
+              {pushStatusLabel}
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-neutral-600 dark:text-neutral-300">
+            {dict.modal.pushBody}
+          </p>
+          {pushState !== "unsupported" && (
+            <div className="mt-2.5 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={pushState === "enabled" ? disablePush : enablePush}
+                disabled={pushBusy || pushState === "blocked"}
+                className={
+                  pushState === "enabled"
+                    ? "btn !px-3 !py-1.5 !text-xs disabled:opacity-60"
+                    : "btn btn-primary !px-3 !py-1.5 !text-xs disabled:opacity-60"
+                }
+              >
+                {pushBusy
+                  ? dict.loading
+                  : pushState === "enabled"
+                    ? dict.modal.pushDisable
+                    : dict.modal.pushEnable}
+              </button>
+            </div>
+          )}
+          {pushError && (
+            <p role="alert" className="mt-1.5 text-xs text-red-600 dark:text-red-400">
+              {pushError}
+            </p>
+          )}
         </div>
 
         {status === "done" ? (

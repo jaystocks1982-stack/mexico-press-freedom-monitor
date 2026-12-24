@@ -83,6 +83,15 @@ const en = {
       error: "Please enter a valid email address.",
       note: "You'll receive a confirmation email upon subscribing. Unsubscribe anytime.",
       close: "Close",
+      pushTitle: "Desktop alerts",
+      pushBody:
+        "Get instant desktop alerts when new press freedom headlines are published.",
+      pushEnable: "Enable desktop alerts",
+      pushDisable: "Disable alerts",
+      pushEnabled: "Enabled",
+      pushDisabled: "Not enabled",
+      pushBlocked: "Blocked in browser settings",
+      pushUnsupported: "Not supported in this browser",
     },
     footer:
       "Aggregated from public RSS feeds of watchdog organizations and Mexican / international outlets. Headlines remain in their original language.",
@@ -368,6 +377,15 @@ const es: typeof en = {
       error: "Ingresa un correo válido.",
       note: "Recibirás un correo de confirmación al suscribirte. Puedes cancelar en cualquier momento.",
       close: "Cerrar",
+      pushTitle: "Alertas de escritorio",
+      pushBody:
+        "Recibe alertas de escritorio instantáneas cuando se publiquen nuevos titulares sobre libertad de prensa.",
+      pushEnable: "Activar alertas de escritorio",
+      pushDisable: "Desactivar alertas",
+      pushEnabled: "Activadas",
+      pushDisabled: "No activadas",
+      pushBlocked: "Bloqueadas en la configuración del navegador",
+      pushUnsupported: "No compatibles con este navegador",
     },
     footer:
       "Agregado de feeds RSS públicos de organizaciones defensoras y medios mexicanos e internacionales. Los titulares se conservan en su idioma original.",

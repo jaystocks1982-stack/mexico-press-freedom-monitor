@@ -17,6 +17,7 @@ import { assessRelevance } from "./relevance";
 import { normalizeLang, translateBatch, translateText } from "../translate";
 
 import { drainUntranslated, type DrainResult } from "../translateDrain";
+import { sendNewHeadlineNotifications } from "../push";
 import { detectIncidentType, detectState } from "./tags";
 
 // Tuned for Vercel Hobby's 60s hard limit: 5s per-feed abort, batches of 12,
@@ -495,6 +496,7 @@ export async function runScrape(
   // / enclosure / first <img>) — no per-article page fetches during cron runs.
 
   let added = 0;
+  const insertedRows: Array<Record<string, unknown>> = [];
   const duplicates =
     Math.max(0, candidates.length - unique.length) + titleDupes;
   for (let i = 0; i < finalList.length; i += INSERT_CHUNK) {
@@ -505,7 +507,7 @@ export async function runScrape(
     let { data, error } = await supabase
       .from("articles")
       .upsert(withImage, { onConflict: "url", ignoreDuplicates: true })
-      .select("id");
+      .select("id,url,title,title_en,title_es,source_name,language,image_url,published_at");
     if (
       error &&
       (error.code === "42703" ||
@@ -520,7 +522,7 @@ export async function runScrape(
       const retry = await supabase
         .from("articles")
         .upsert(withoutImage, { onConflict: "url", ignoreDuplicates: true })
-        .select("id");
+        .select("id,url,title,title_en,title_es,source_name,language,image_url,published_at");
       data = retry.data;
       error = retry.error;
     }
@@ -528,6 +530,22 @@ export async function runScrape(
       errors.push(`insert chunk ${i}: ${error.message}`);
     } else {
       added += data?.length ?? 0;
+      if (data) insertedRows.push(...data);
+    }
+  }
+
+  // Opt-in Web Push alerts for genuinely NEW articles only (never dupes or
+  // backfills). Never throws — a push failure must not break ingestion.
+  if (insertedRows.length > 0) {
+    try {
+      const pushResult = await sendNewHeadlineNotifications(supabase, insertedRows as unknown as Article[]);
+      if (pushResult.skipped) {
+        console.log(`[push] skipped: ${pushResult.skipped}`);
+      } else {
+        console.log(`[push] sent=${pushResult.sent} failed=${pushResult.failed} removed=${pushResult.removed} of ${pushResult.subscribers} subscriber(s) for ${insertedRows.length} new article(s)`);
+      }
+    } catch (e) {
+      console.error("[push] fatal (ignored):", e);
     }
   }
 
