@@ -67,8 +67,11 @@ export function CapacitorBridge() {
   }, []);
 
   // Native push: request permission + register FCM token.
+  // Gated behind NEXT_PUBLIC_FCM_ENABLED so the APK does not crash on launch
+  // before Firebase (google-services.json) is configured in mobile/android.
   useEffect(() => {
     if (!isNativeCapacitor()) return;
+    if (process.env.NEXT_PUBLIC_FCM_ENABLED !== "true") return;
     let cancelled = false;
     const handles: Array<{ remove(): void }> = [];
     (async () => {
