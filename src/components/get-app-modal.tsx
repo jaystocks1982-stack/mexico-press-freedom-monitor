@@ -71,13 +71,19 @@ export function GetAppModal({ open, onClose, lang }: GetAppModalProps) {
             : "Get instant press-freedom alerts from Mexico directly on your Android phone."}
         </p>
 
-        <ol className="mt-4 space-y-2 rounded-lg border border-neutral-200 bg-neutral-50 p-4 text-sm text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900/50 dark:text-neutral-300">
+        <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+          {isEs
+            ? "¿Estás en una computadora? Abre mexicopressmonitor.org en tu teléfono Android para descargar e instalar la app allí."
+            : "On a computer? Open mexicopressmonitor.org on your Android phone to download and install the app there."}
+        </p>
+
+        <ol className="mt-3 space-y-2 rounded-lg border border-neutral-200 bg-neutral-50 p-4 text-sm text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900/50 dark:text-neutral-300">
           <li className="flex gap-2.5">
             <span className="font-bold text-accent">1.</span>
             <span>
               {isEs
-                ? "Toca el botón de abajo para descargar el archivo APK."
-                : "Tap the button below to download the APK file."}
+                ? "En tu teléfono Android, toca el botón de abajo para descargar el archivo APK."
+                : "On your Android phone, tap the button below to download the APK file."}
             </span>
           </li>
           <li className="flex gap-2.5">
