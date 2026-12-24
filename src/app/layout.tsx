@@ -1,3 +1,4 @@
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import type { Metadata } from "next";
 // Self-hosted fonts (Fontsource) — no build-time fetch from Google Fonts,
 // which was failing Vercel's production builds.
@@ -83,6 +84,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <FilterProvider>
             <AboutProvider>
               <CapacitorBridge />
+	      <PullToRefresh />	
               <Header />
               {children}
               <Footer />
