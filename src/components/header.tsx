@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { BellRing, Filter, Menu, Search, X } from "lucide-react";
+import { BellRing, Filter, Menu, Search, Smartphone, X } from "lucide-react";
 
 import { useLang } from "./providers";
 
@@ -12,6 +12,8 @@ import { useAbout } from "./about";
 import { ThemeToggle } from "./theme-toggle";
 
 import { SubscribeModal } from "./subscribe-modal";
+
+import { GetAppModal } from "./get-app-modal";
 
 import { FilterTray } from "./filter-bar";
 
@@ -30,6 +32,7 @@ export function Header() {
   const { openAbout } = useAbout();
   const { filters, setFilters, drawerOpen, setDrawerOpen, hasActiveFilters } = useFilters();
   const [modalOpen, setModalOpen] = useState(false);
+  const [appModalOpen, setAppModalOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const pathname = usePathname();
@@ -114,6 +117,21 @@ export function Header() {
       ))}
     </div>
   );
+
+  const getAppButton = (className?: string) =>
+    hideAdmin ? null : (
+      <button
+        type="button"
+        onClick={() => setAppModalOpen(true)}
+        className={cn(
+          "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-neutral-300 bg-transparent px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-100 dark:hover:bg-neutral-800",
+          className
+        )}
+      >
+        <Smartphone size={15} strokeWidth={2} />
+        {lang === "es" ? "Descargar app" : "Get the app"}
+      </button>
+    );
 
   const alertsButton = (className?: string) => (
     <button
@@ -221,7 +239,10 @@ export function Header() {
             </span>
           </div>
         </Link>
-        {alertsButton()}
+        <div className="flex items-center gap-2">
+          {getAppButton()}
+          {alertsButton()}
+        </div>
       </div>
 
       {/* ── Tier 1 (mobile < md): stacked masthead ───────────────────── */}
@@ -232,7 +253,10 @@ export function Header() {
               {dict.siteTitle}
             </h1>
           </Link>
-          {alertsButton("!h-9 !px-3 !text-xs")}
+          <div className="flex items-center gap-1.5">
+            {getAppButton("!h-9 !px-2.5 !text-xs")}
+            {alertsButton("!h-9 !px-3 !text-xs")}
+          </div>
         </div>
         <div className="mt-2.5 flex items-center gap-2">
           {langToggle()}
@@ -323,6 +347,7 @@ export function Header() {
       )}
 
       <SubscribeModal open={modalOpen} onClose={() => setModalOpen(false)} />
+      <GetAppModal open={appModalOpen} onClose={() => setAppModalOpen(false)} lang={lang} />
     </header>
   );
 }
