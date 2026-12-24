@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronUp, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import type { Article } from "@/lib/types";
 import { useLang } from "./providers";
 import { cn, formatDateTime, relativeTime } from "@/lib/utils";
@@ -182,8 +182,6 @@ export function LeadHero({ article }: { article: Article }) {
 
 /** Spacious editorial story row with an optional large thumbnail. */
 export function ArticleCard({ article }: { article: Article }) {
-  const { dict } = useLang();
-  const [expanded, setExpanded] = useState(false);
   const [imgOk, setImgOk] = useState(true);
   const { incident, display, blogSection, hasSummary } = useDisplay(article);
   const showImg = !!article.image_url && imgOk;
@@ -208,24 +206,9 @@ export function ArticleCard({ article }: { article: Article }) {
         </p>
       )}
       {hasSummary && (
-        <div className="mt-1.5">
-          <p
-            className={cn(
-              "text-sm leading-relaxed text-neutral-600 dark:text-neutral-300",
-              !expanded && "line-clamp-2"
-            )}
-          >
-            {display.summary}
-          </p>
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-neutral-500 hover:text-ink dark:hover:text-neutral-200"
-          >
-            {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-            {dict.summary}
-          </button>
-        </div>
+        <p className="mt-1.5 text-sm leading-relaxed text-neutral-600 dark:text-neutral-300">
+          {display.summary}
+        </p>
       )}
     </>
   );
